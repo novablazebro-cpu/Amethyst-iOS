@@ -8,6 +8,9 @@ on:
     branches-ignore:
       - main
       - l10n_main
+    # Notes do not change the app, so do not use a Mac or cancel a running build
+    paths-ignore:
+      - '**.md'
   workflow_dispatch:
 
 permissions:
