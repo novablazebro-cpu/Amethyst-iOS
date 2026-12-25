@@ -49,7 +49,8 @@ Nova does not own Java Edition, so all testing uses the official demo: sign in w
 
 ### 0. Build on GitHub
 - `.github/workflows/nova-build.yml` builds the ipa on a `macos-15` runner. Fix whatever fails.
-- **Found:** the unchanged code does not compile with Xcode 16.4. `JavaLauncher.m` used Mach functions without including `<mach/mach.h>`. Fixed with that one line.
+- **Found:** the unchanged code does not compile with Xcode 16.4, which `macos-15` uses by default. It needs the iOS 26 SDK for `sharesBackground` in `LauncherProfilesViewController.m`. The workflow now selects the newest Xcode 26.
+- **Found:** `JavaLauncher.m` used Mach functions without including `<mach/mach.h>`. Added that one line. It may not be needed with Xcode 26 (not checked), but it is correct and changes no behaviour.
 - **Found:** if GitHub has no free Mac, the job fails after about 15 minutes with no log. That is not a code error. Re-run it.
 - **Done when:** the unchanged app installs on the iPad, gets JIT and starts the game. Record the baseline benchmark.
 

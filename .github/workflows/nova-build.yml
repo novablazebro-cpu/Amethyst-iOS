@@ -34,6 +34,15 @@ jobs:
           distribution: zulu
           java-version: '8'
 
+      # The app uses iOS 26 features, but the runner defaults to Xcode 16.4
+      - name: Select Xcode 26
+        run: |
+          ls -d /Applications/Xcode*.app
+          xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
       - name: Install build tools
         run: brew install ldid-procursus make
 
