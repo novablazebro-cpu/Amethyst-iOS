@@ -43,7 +43,8 @@ jobs:
           export BRANCH="${{ github.ref_name }}"
           export COMMIT="$(git rev-parse --short HEAD)"
           set -o pipefail
-          gmake -j"$(sysctl -n hw.ncpu)" dsym package PLATFORM=2 2>&1 | tee build.log
+          # -k keeps going after an error, so one run shows every broken file
+          gmake -k -j"$(sysctl -n hw.ncpu)" dsym package PLATFORM=2 2>&1 | tee build.log
 
       - name: Upload ipa
         uses: actions/upload-artifact@v4

@@ -17,13 +17,14 @@ Everything below comes from reading code. No FPS gain has been measured yet.
 6. Do not edit login, account or download-permission code.
 7. Keep the GPLv3 licence and the upstream credits.
 8. Do not edit files inside a submodule. Put changes in `patches/` and apply them from the `Makefile`.
-9. After each step, update `LEARN.md` and the status table, then stop and wait for Nova.
+9. Put `[skip ci]` in the message of commits that only change `.md` files. A push cancels the build already running on that branch.
+10. After each step, update `LEARN.md` and the status table, then stop and wait for Nova.
 
 ## Status
 
 | Step | What | Status |
 |---|---|---|
-| 0 | Build on GitHub | Workflow added, never run |
+| 0 | Build on GitHub | Compile error fixed, waiting for a green build and baseline numbers |
 | 1 | Turn on compiler optimization | Not started |
 | 2 | Update MobileGlues | Not started |
 | 3 | Sodium batch drawing | Not started |
@@ -48,12 +49,14 @@ Nova does not own Java Edition, so all testing uses the official demo: sign in w
 
 ### 0. Build on GitHub
 - `.github/workflows/nova-build.yml` builds the ipa on a `macos-15` runner. Fix whatever fails.
+- **Found:** the unchanged code does not compile with Xcode 16.4. `JavaLauncher.m` used Mach functions without including `<mach/mach.h>`. Fixed with that one line.
+- **Found:** if GitHub has no free Mac, the job fails after about 15 minutes with no log. That is not a code error. Re-run it.
 - **Done when:** the unchanged app installs on the iPad, gets JIT and starts the game. Record the baseline benchmark.
 
 ### 1. Turn on compiler optimization
 - **Problem:** the `dep_mg` target in `Makefile` sets no build type. All 30 of the C++ files in MobileGlues compile with no `-O` flag.
 - **Fix:** add `-DCMAKE_BUILD_TYPE=Release` to the `dep_mg` cmake command.
-- **Done when:** the build log shows `-O3` for those files, and there are numbers.
+- **Done when:** all 30 C++ files have `-O3` in `Natives/build/mobileglues/compile_commands.json`, and there are numbers. The build log does not print compiler flags, so do not look for them there.
 - **Risk:** optimization can expose hidden bugs. Check for missing textures and crashes.
 
 ### 2. Update MobileGlues
@@ -89,6 +92,7 @@ Nova does not own Java Edition, so all testing uses the official demo: sign in w
 ## Left out on purpose
 
 - Built-in JIT: Nova decided against it.
+- Optimizing the launcher's own code: it is also built as `Debug` with no `-O` flag (`RELEASE ?= 0`). Possible later step, but never in the same build as step 1.
 - "Ping booster": the launcher was not found to add network delay. Ping depends on distance and the mobile network.
 - FSR and MetalFX upscaling: a lot of work, and useless if the CPU is the limit.
 - Extra JVM flags: change them only if the benchmark shows memory pauses.

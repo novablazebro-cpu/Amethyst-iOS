@@ -33,7 +33,7 @@ What we found, why it matters, and how to check it yourself. Newest lessons go a
 
 **How we found it:** read `dep_mg` in the `Makefile`. It never sets `CMAKE_BUILD_TYPE`, and CMake adds no `-O` flag without one.
 
-**Try it yourself:** search the build log for `-O3` before and after step 1.
+**Try it yourself:** in the step 1 build, open the step called "Check MobileGlues optimization". (An earlier version of this lesson said to search the build log. That was wrong: the log hides the flags.)
 
 **Question:** why build the unchanged app first?
 
@@ -77,3 +77,16 @@ What we found, why it matters, and how to check it yourself. Newest lessons go a
 **Question:** would 10 times more speed lower your ping?
 
 <details><summary>Answer</summary>Barely, unless something was already filling the connection.</details>
+
+### 6. "Unchanged" does not mean "works"
+**What we found:** the original code did not compile on GitHub's Mac. `JavaLauncher.m` used two Mach functions (Mach is the core of iOS) without including the header that declares them. A header is a list telling the compiler which functions exist.
+
+**Why it matters:** if we had skipped this build, step 1 would have hit the same error and we would have blamed our own change.
+
+**How we found it:** the first try failed with no log, because GitHub had no free Mac. The second try reached the compiler. In its log we searched for `error:`.
+
+**Try it yourself:** open a failed run on the Actions tab, open "Build", and search for `error:`. Read the first one, not the last. Later errors are often caused by the first.
+
+**Question:** a job fails with no steps and no log. Is your code broken?
+
+<details><summary>Answer</summary>You cannot tell. Nothing ran, so nothing was tested. Run it again.</details>
