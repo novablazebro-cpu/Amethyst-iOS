@@ -33,11 +33,16 @@ Everything below comes from reading code. No FPS gain has been measured yet.
 
 ## Benchmark
 
-- Same Minecraft version, world, spot, path and brightness. iPad unplugged, starting cool.
-- 2 minutes flying and 1 minute still, at 8, 12 and 16 chunks. Simulation distance 5.
-- Three runs, first without Sodium, then with it.
+Nova does not own Java Edition, so all testing uses the official demo: sign in with a free Microsoft account and Amethyst switches to demo mode.
+
+- The demo is survival only, single-player, and lasts about 100 minutes before it needs a reset. It always uses the same world, which makes runs easy to compare.
+- iPad unplugged, starting cool, same brightness and Minecraft version. Simulation distance 5.
+- At 8, 12 and 16 chunks: walk the same route from spawn for 2 minutes, then stand still for 1 minute.
+- Three runs. One full set takes about 27 minutes, so the sets with and without Sodium fit in one demo.
 - Turn on the Performance HUD in the video settings. Record average FPS, worst frame time, GPU time and memory.
 - **Bottleneck test:** repeat at 50% resolution. A big jump means the GPU is the limit. No change means the CPU is.
+- **Not confirmed yet:** Fabric with Sodium in demo mode. The launcher code does not block it, but nobody has tried it here. Check this before step 3.
+- **Cannot be tested in the demo:** multiplayer servers, so the ping part of step 6 stays marked "not tested".
 
 ## Steps
 
