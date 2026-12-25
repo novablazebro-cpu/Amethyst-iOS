@@ -24,7 +24,7 @@ Everything below comes from reading code. No FPS gain has been measured yet.
 
 | Step | What | Status |
 |---|---|---|
-| 0 | Build on GitHub | Compile error fixed, waiting for a green build and baseline numbers |
+| 0 | Build on GitHub | Builds. Run 51757314592 is the baseline app. Waiting for iPad numbers |
 | 1 | Turn on compiler optimization | Not started |
 | 2 | Update MobileGlues | Not started |
 | 2b | Shader cache folder | Not started |
