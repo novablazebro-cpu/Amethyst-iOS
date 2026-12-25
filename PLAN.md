@@ -1,107 +1,93 @@
 # Launcher performance plan
 
-**Goal:** steady 60 FPS at higher chunk distances on an iPad 11 (60 Hz).
-Each frame has 16.7 ms. Aim for about 12 ms so spikes still fit.
+**Goal:** steady 60 FPS at higher chunk distances on an iPad 11 (A16, 6 GB RAM, 60 Hz), with and without Sodium.
+Each frame has 16.7 ms. Aim for 12 ms so spikes still fit.
 
-**Base:** fork of AngelAuraMC/Amethyst-iOS at commit `f98c413` (same as upstream on 25 Dec 2026).
+**Base:** AngelAuraMC/Amethyst-iOS at `f98c413`. Work on branches of this fork.
 
-## Is there speed left? Yes
-
-Found by reading the code. None of the FPS effects have been measured yet.
-
-| # | Finding | Where | Why it matters |
-|---|---|---|---|
-| 1 | MobileGlues, the default OpenGL translator for Minecraft 1.17+, is built with no optimization flag. All 30 of its own C++ files get no `-O`. With `CMAKE_BUILD_TYPE=Release` all 30 get `-O3`. | `Makefile`, `dep_mg` target | Every draw call goes through this code |
-| 2 | The launcher's own native code is built as Debug, because `RELEASE` defaults to 0 and neither workflow sets it. | `Makefile` line 18, `.github/workflows` | Input and frame hand-off code; probably a small gain |
-| 3 | MobileGlues includes FSR1 upscaling, but it is hard-coded off on Apple devices, in the newest version too. It needs a code change, not just a setting. | `config/settings.cpp`, `init_settings` | Draw fewer pixels and sharpen the result |
-| 4 | The bundled MoltenVK is 1.2.9 and was last updated in April 2024. | `Natives/resources/Frameworks` | Minecraft 26.4 uses Vulkan by default |
-| 5 | The pinned MobileGlues is from October 2025. The newest version cuts per-draw overhead and sets `-O3` itself. Its folder layout changed, so `dep_mg` and the submodules must be updated with it. | git submodule | Covers finding 1, but its batching modes do not apply on iPad (see 7) |
-| 6 | No heat, low-power or thread-priority handling found. | `Natives/*.m` | Long sessions slow down as the iPad heats up |
-| 7 | Sodium sends its chunk draws as big batches. On iPad, MobileGlues splits each batch into one driver call per piece, because the Metal driver layer (ANGLE) only offers OpenGL ES 3.0. The driver does have a batch call, `glMultiDrawElementsInstancedBaseVertexBaseInstanceANGLE`, that neither the old nor the new MobileGlues uses. | `gl/multidraw.cpp`, `config/settings.cpp` | Main suspect for Sodium dropping to 30 FPS. From reading code, not yet profiled |
-| 8 | Java gets 25% of RAM by default, about 1.5 GB of the iPad's 6 GB. | `JavaLauncher.m` | May be tight at 16 chunks |
-
-Finding 1 was reproduced by configuring the project on Linux, not on a Mac. Confirm it in the first CI log.
+Everything below comes from reading code. No FPS gain has been measured yet.
 
 ## Rules for every agent
 
-1. One change per branch. Never mix two optimizations.
-2. No result counts without a before and after number from the iPad.
-3. Three runs each. Keep a change only if the gain is bigger than the spread between runs.
-4. Put new features in new files. Keep edits to upstream files tiny, so updates merge cleanly.
-5. Do not edit the account, login or download-permission code.
-6. Keep GPLv3, the upstream credits and the licence files.
-7. Say "not tested on a device" when it was not.
+1. One step per branch, named `nova/step-N-short-name`. Never push to `main`. Never open a pull request on the upstream repo.
+2. One change at a time. Two speed changes in one build make the result useless.
+3. Never claim a gain without before and after numbers from Nova's iPad. Say "not tested on a device" when it was not.
+4. Keep a change only if the gain is bigger than the spread between three runs. Otherwise revert it.
+5. New features go in new files. Keep edits to upstream files small, so updates merge cleanly.
+6. Do not edit login, account or download-permission code.
+7. Keep the GPLv3 licence and the upstream credits.
+8. Do not edit files inside a submodule. Put changes in `patches/` and apply them from the `Makefile`.
+9. After each step, update `LEARN.md` and the status table, then stop and wait for Nova.
+
+## Status
+
+| Step | What | Status |
+|---|---|---|
+| 0 | Build on GitHub | Workflow added, never run |
+| 1 | Turn on compiler optimization | Not started |
+| 2 | Update MobileGlues | Not started |
+| 3 | Sodium batch drawing | Not started |
+| 4 | Core priority | Not started |
+| 5 | Steady Mode | Not started |
+| 6 | Lag graph | Not started |
 
 ## Benchmark
 
 - Same Minecraft version, world, spot, path and brightness. iPad unplugged, starting cool.
-- 2 minutes of flying and 1 minute standing still, at 8, 12 and 16 chunks.
-- Turn on the Performance HUD in the launcher's video settings.
-- Record average FPS, worst frame time, GPU time and memory.
-- **Bottleneck test:** repeat at 50% resolution. Big jump means the GPU is the limit. No change means the CPU is.
+- 2 minutes flying and 1 minute still, at 8, 12 and 16 chunks. Simulation distance 5.
+- Three runs, first without Sodium, then with it.
+- Turn on the Performance HUD in the video settings. Record average FPS, worst frame time, GPU time and memory.
+- **Bottleneck test:** repeat at 50% resolution. A big jump means the GPU is the limit. No change means the CPU is.
 
-## Phases
+## Steps
 
-### 0. Get it building
-- Change the workflow from the upstream team's own machine to a GitHub macOS runner.
-- Build with no other changes. This is the baseline app.
-- **Done when:** the app installs, gets JIT and reaches the title screen.
+### 0. Build on GitHub
+- `.github/workflows/nova-build.yml` builds the ipa on a `macos-15` runner. Fix whatever fails.
+- **Done when:** the unchanged app installs on the iPad, gets JIT and starts the game. Record the baseline benchmark.
 
-### 1. Renderer update
-- Move MobileGlues to the newest version. If that breaks, keep the old one and add `-DCMAKE_BUILD_TYPE=Release` to `dep_mg`.
-- Separately, try `RELEASE=1` for the launcher itself.
-- **Done when:** the build log shows `-O3` and there are before and after numbers.
+### 1. Turn on compiler optimization
+- **Problem:** the `dep_mg` target in `Makefile` sets no build type. All 30 of the C++ files in MobileGlues compile with no `-O` flag.
+- **Fix:** add `-DCMAKE_BUILD_TYPE=Release` to the `dep_mg` cmake command.
+- **Done when:** the build log shows `-O3` for those files, and there are numbers.
 - **Risk:** optimization can expose hidden bugs. Check for missing textures and crashes.
 
-### 2. Sodium support
-- Add a MobileGlues drawing mode that uses the ANGLE batch call from finding 7.
-- Ship it as a patch applied at build time, so the submodule stays clean.
-- **Done when:** the same world with Sodium beats the same world without it on the iPad.
-- **Risk:** the driver may still loop inside, so the gain could be small.
-- Also test Sodium 0.9 on Vulkan, which skips MobileGlues entirely.
+### 2. Update MobileGlues
+- **Problem:** the pinned version (`f0fb4d3`, October 2025) is 161 commits behind `e341beb`. The newer code asks the driver fewer questions per draw.
+- **Fix:** update the submodule. The layout changed from `src/main/cpp` to `MobileGlues-cpp`, there are new nested submodules, and SPIRV-Cross is now built from source. Update the paths and the dylib copy lines in `dep_mg` to match.
+- **Done when:** the game renders correctly, and there are numbers against step 1.
+- **If it breaks and cannot be fixed quickly:** stay on the old version and go to step 3.
 
-### 3. Renderer shoot-out
-- Compare the winning MobileGlues with Vulkan through MoltenVK.
-- Then try each with Sodium, where that version supports it.
-- **Done when:** one winner is chosen per Minecraft version.
-- **Risk:** Sodium's authors do not support this kind of launcher. Do not send them bug reports.
+### 3. Sodium batch drawing
+- **Problem:** Sodium sends big batches through `glMultiDrawElementsBaseVertex`. On iPad, MobileGlues splits each batch into one `glDrawElementsBaseVertex` call per piece, because the driver layer (ANGLE on Metal) offers only OpenGL ES 3.0.
+- **Fix:** add a drawing mode that makes one call to `glMultiDrawElementsInstancedBaseVertexBaseInstanceANGLE`, with every instance count set to 1 and every base instance set to 0. Reuse the arrays between calls.
+- Use it only when the driver lists `GL_ANGLE_base_vertex_base_instance`. Otherwise keep the current path.
+- **Trap 1:** `glMultiDrawElementsBaseVertexEXT` is exported by the driver but is unimplemented inside ANGLE. Do not use it.
+- **Trap 2:** on Apple, MobileGlues finds driver functions through a special `dlsym` handle, so a lookup can return its own function and loop forever. Check that the pointer comes from `libGLESv2`.
+- **Expect:** ANGLE still loops inside. This saves the per-call overhead, not the drawing itself, so the gain may be small.
+- **Done when:** Sodium beats no Sodium in the same world. If it does not, test Sodium 0.9 on Vulkan (Minecraft 26.2 or newer), which skips MobileGlues. That may need a newer MoltenVK than the bundled 1.2.9.
 
-### 4. Fix whichever side is slow
-- **GPU limited:** automatic resolution, then FSR1 with a code change.
-- **CPU limited:** give the render thread top priority so it stays on a fast core, leave chunk building to the other cores, then adaptive chunk distance.
-- **Need to see further:** 8 to 10 real chunks plus Distant Horizons for simplified far terrain. Watch memory closely.
-- **Simulation distance:** keep it at 5 while render distance goes up.
-- **Both fine but stuttery:** memory limits and garbage collector pauses.
+### 4. Core priority
+- **Problem:** no thread priority is set anywhere, so iOS may put drawing on a slow core. The A16 in this iPad has 2 fast cores and 3 efficiency cores.
+- **Fix:** give the render thread `QOS_CLASS_USER_INTERACTIVE` the first time it calls `pojavMakeCurrent` in `Natives/egl_bridge.m`. Leave the other threads alone.
+- **Done when:** worst frame time drops with no new stutter while loading chunks.
 
-### 5. Features
-- Battery, Balanced and Max presets
-- Heat-aware mode
-- Single-mod browser (the Modrinth search code already supports it)
-- Crash screen in plain words
+### 5. Steady Mode
+- **Problem:** nothing reacts when frames run late or the iPad heats up.
+- **Fix:** a new file with a small controller, off by default. When frames run late and the GPU is the limit, lower resolution in steps from 100% to 60%, then raise it slowly. When iOS reports `serious` heat, cap at 30 FPS on purpose, because a steady 30 feels better than jumping between 60 and 30.
+- Reuse the logic in `updateSavedResolution` in `Natives/SurfaceViewController.m`. Do not change resolution more than once every few seconds, since each change makes the game resize.
+- **Skip the resolution part** if the bottleneck test shows the CPU is the limit.
 
-### 6. Public release
-- New name, icon and bundle ID
-- Source code, licence and credits
-- Honest benchmark table with device and settings
+### 6. Lag graph
+- **Problem:** FPS lag and network lag feel the same.
+- **Fix:** a small overlay with frame time, heat, memory and, if it can be read safely, ping. It must cost less than 0.5 ms per frame.
 
-## Who does what
+## Left out on purpose
 
-| Job | Model |
-|---|---|
-| Plan each phase, review every diff | Claude Opus |
-| Native code (Objective-C, C++) | Gemini Neon |
-| Small edits, docs, workflow files | Gemini Hydrogen |
-| Second opinion on a stuck bug | Gemini Carbon, sparingly |
-| Testing on the iPad | Nova |
+- Built-in JIT: Nova decided against it.
+- "Ping booster": the launcher was not found to add network delay. Ping depends on distance and the mobile network.
+- FSR and MetalFX upscaling: a lot of work, and useless if the CPU is the limit.
+- Extra JVM flags: change them only if the benchmark shows memory pauses.
 
-Phases 0 to 4 are one agent at a time, because each depends on the last result.
-Phase 5 can run in parallel, one agent per feature.
+## Stop rule
 
-## Out of scope
-
-- Built-in JIT enabling. Keep using the current method.
-
-## Stop conditions
-
-- If phases 1 to 3 together gain less than 10%, stop tuning the renderer and move to phase 4.
-- If a change needs more than two days without a measurable gain, drop it.
+If steps 1 to 4 together gain less than 10%, stop and report. Do not keep piling on tweaks.
