@@ -90,3 +90,18 @@ What we found, why it matters, and how to check it yourself. Newest lessons go a
 **Question:** a job fails with no steps and no log. Is your code broken?
 
 <details><summary>Answer</summary>You cannot tell. Nothing ran, so nothing was tested. Run it again.</details>
+
+### 7. One line to wake up the compiler
+**What we found:** adding `-DCMAKE_BUILD_TYPE=Release` to `dep_mg` takes MobileGlues from 0 of 30 C++ files with `-O3` to 30 of 30.
+
+**Why it matters:** this code runs on every drawing command. Faster code there could shorten frame time, but only if the CPU is the limit. We have no iPad numbers yet, so we do not know the gain.
+
+**How we found it:** CMake writes every compile command to `compile_commands.json`. We counted `-O3` in that file before and after.
+
+**Hidden bugs:** C++ lets the compiler assume your code never breaks certain rules, such as forgetting a `return`. Breaking one is called undefined behaviour. It can seem fine at `-O0` and fail at `-O3`. We turned the warnings on and found old mistakes, but none that `-O3` clearly makes worse.
+
+**Try it yourself:** in the build, open "Check MobileGlues optimization" and read the count.
+
+**Question:** the GPU is the limit and you make the CPU code twice as fast. What happens to FPS?
+
+<details><summary>Answer</summary>Almost nothing. The CPU just waits longer for the GPU.</details>

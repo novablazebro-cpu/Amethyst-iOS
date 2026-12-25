@@ -46,6 +46,15 @@ jobs:
           # -k keeps going after an error, so one run shows every broken file
           gmake -k -j"$(sysctl -n hw.ncpu)" dsym package PLATFORM=2 2>&1 | tee build.log
 
+      - name: Check MobileGlues optimization
+        if: always()
+        run: |
+          flags=Natives/build/mobileglues/compile_commands.json
+          total=$(grep '"command"' "$flags" | grep -c '\.cpp"')
+          fast=$(grep '"command"' "$flags" | grep '\.cpp"' | grep -c -- ' -O3 ' || true)
+          echo "C++ files built with -O3: $fast of $total"
+          [ "$total" -gt 0 ] && [ "$fast" -eq "$total" ]
+
       - name: Upload ipa
         uses: actions/upload-artifact@v4
         with:

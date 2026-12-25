@@ -25,7 +25,7 @@ Everything below comes from reading code. No FPS gain has been measured yet.
 | Step | What | Status |
 |---|---|---|
 | 0 | Build on GitHub | Compile error fixed, waiting for a green build and baseline numbers |
-| 1 | Turn on compiler optimization | Not started |
+| 1 | Turn on compiler optimization | Changed, not tested on a device |
 | 2 | Update MobileGlues | Not started |
 | 3 | Sodium batch drawing | Not started |
 | 4 | Core priority | Not started |
@@ -58,6 +58,8 @@ Nova does not own Java Edition, so all testing uses the official demo: sign in w
 - **Fix:** add `-DCMAKE_BUILD_TYPE=Release` to the `dep_mg` cmake command.
 - **Done when:** all 30 C++ files have `-O3` in `Natives/build/mobileglues/compile_commands.json`, and there are numbers. The build log does not print compiler flags, so do not look for them there.
 - **Risk:** optimization can expose hidden bugs. Check for missing textures and crashes.
+- **Checked:** all 30 files were compiled on Linux with the Apple code path and bug warnings on. The functions with a missing `return` crash if called with or without optimization, so `-O3` adds no new risk there. This does not rule out other hidden bugs.
+- **Old bug, not fixed here:** on Apple, `glGetString(GL_EXTENSIONS)` in `gl/getter.cpp` returns a pointer to freed memory. The version in step 2 fixes it.
 
 ### 2. Update MobileGlues
 - **Problem:** the pinned version (`f0fb4d3`, October 2025) is 161 commits behind `e341beb`. The newer code asks the driver fewer questions per draw.
