@@ -79,11 +79,11 @@ What we found, why it matters, and how to check it yourself. Newest lessons go a
 <details><summary>Answer</summary>Barely, unless something was already filling the connection.</details>
 
 ### 6. "Unchanged" does not mean "works"
-**What we found:** the original code did not compile on GitHub's Mac. `JavaLauncher.m` used two Mach functions (Mach is the core of iOS) without including the header that declares them. A header is a list telling the compiler which functions exist.
+**What we found:** the original code did not compile on GitHub's Mac. The app uses an iOS 26 feature, but that Mac defaulted to Xcode 16.4, whose SDK stops at iOS 18.5. An SDK is Apple's list of everything an app may use. The code was fine and the tools were too old.
 
 **Why it matters:** if we had skipped this build, step 1 would have hit the same error and we would have blamed our own change.
 
-**How we found it:** the first try failed with no log, because GitHub had no free Mac. The second try reached the compiler. In its log we searched for `error:`.
+**How we found it:** the first try failed with no log, because GitHub had no free Mac. The second try reached the compiler. In its log we searched for `error:`. The first error was a missing header in `JavaLauncher.m`. Fixing it revealed the second, `sharesBackground` not found, which showed the real cause.
 
 **Try it yourself:** open a failed run on the Actions tab, open "Build", and search for `error:`. Read the first one, not the last. Later errors are often caused by the first.
 
