@@ -1,0 +1,82 @@
+name: Nova iPad build
+
+# Builds the sideload .ipa on GitHub's own Mac runners.
+# Separate file on purpose, so upstream updates to development.yml merge cleanly.
+
+on:
+  push:
+    branches-ignore:
+      - main
+      - l10n_main
+    # Notes do not change the app, so do not use a Mac or cancel a running build
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build iOS ipa
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - name: Checkout with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up JDK 8
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '8'
+
+      # The app uses iOS 26 features, but the runner defaults to Xcode 16.4
+      - name: Select Xcode 26
+        run: |
+          ls -d /Applications/Xcode*.app
+          xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Install build tools
+        run: brew install ldid-procursus make
+
+      - name: Build
+        run: |
+          export BOOTJDK="$JAVA_HOME/bin"
+          export BRANCH="${{ github.ref_name }}"
+          export COMMIT="$(git rev-parse --short HEAD)"
+          set -o pipefail
+          # -k keeps going after an error, so one run shows every broken file
+          gmake -k -j"$(sysctl -n hw.ncpu)" dsym package PLATFORM=2 2>&1 | tee build.log
+
+      - name: Check MobileGlues optimization
+        if: always()
+        run: |
+          flags=Natives/build/mobileglues/compile_commands.json
+          total=$(grep '"command"' "$flags" | grep -c '\.cpp"')
+          fast=$(grep '"command"' "$flags" | grep '\.cpp"' | grep -c -- ' -O3 ' || true)
+          echo "C++ files built with -O3: $fast of $total"
+          [ "$total" -gt 0 ] && [ "$fast" -eq "$total" ]
+
+      - name: Upload ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher-ipa
+          path: artifacts/org.angelauramc.amethyst-*-ios.ipa
+          if-no-files-found: error
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
