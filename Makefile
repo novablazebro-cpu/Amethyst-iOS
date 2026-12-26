@@ -307,6 +307,10 @@ jre: native
 
 dep_mg:
 	echo '[Amethyst v$(VERSION)] dep_mg - start'
+	# Our changes to the submodule. Skips the ones that are already applied.
+	cd $(SOURCEDIR)/Natives/external/MobileGlues && for patch in $(SOURCEDIR)/patches/mobileglues/*.patch; do \
+		git apply --reverse --check $$patch 2>/dev/null || git apply $$patch || exit 1; \
+	done
 	mkdir -p $(WORKINGDIR)/mobileglues
 	cd $(WORKINGDIR)/mobileglues && cmake \
 		-DCMAKE_BUILD_TYPE=Release \

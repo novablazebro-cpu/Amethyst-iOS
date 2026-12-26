@@ -58,6 +58,11 @@ void init_loadDefaultEnv() {
     // Override OpenGL version to 4.1 for Zink
     setenv("MESA_GL_VERSION_OVERRIDE", "4.1", 1);
 
+    // Let ANGLE offer its batch drawing calls. MobileGlues needs one to draw
+    // Sodium's chunks without rewriting every index on the CPU. To compare, add
+    // the custom variable "ANGLE_FEATURE_OVERRIDES_ENABLED=" to turn it off again.
+    setenv("ANGLE_FEATURE_OVERRIDES_ENABLED", "alwaysEnableEmulatedMultidrawExtensions", 1);
+
     // Runs JVM in a separate thread
     setenv("HACK_IGNORE_START_ON_FIRST_THREAD", "1", 1);
 }
