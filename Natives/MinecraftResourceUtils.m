@@ -26,7 +26,7 @@
             NSMutableDictionary *libAdded = inheritsFrom[@"libraries"][i];
             NSString *libAddedName = [libAdded[@"name"] substringToIndex:[libAdded[@"name"] rangeOfString:@":" options:NSBackwardsSearch].location];
 
-            if ([libAdded[@"name"] hasPrefix:libName]) {
+            if ([libAddedName isEqualToString:libName]) {
                 inheritsFrom[@"libraries"][i] = lib;
                 i = -1;
                 break;
