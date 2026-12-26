@@ -53,6 +53,10 @@ int keycodeTable[UIKeyboardHIDUsageKeyboardRightGUI+1];
 
     // Some other keys
     keycodeTable[UIKeyboardHIDUsageKeyboardHome] = GLFW_KEY_HOME;
+    keycodeTable[UIKeyboardHIDUsageKeyboardEnd] = GLFW_KEY_END;
+    keycodeTable[UIKeyboardHIDUsageKeyboardInsert] = GLFW_KEY_INSERT;
+    keycodeTable[UIKeyboardHIDUsageKeyboardPrintScreen] = GLFW_KEY_PRINT_SCREEN;
+    keycodeTable[UIKeyboardHIDUsageKeyboardPause] = GLFW_KEY_PAUSE;
     keycodeTable[UIKeyboardHIDUsageKeyboardEscape] = GLFW_KEY_ESCAPE;
     keycodeTable[UIKeyboardHIDUsageKeyboardTab] = GLFW_KEY_TAB;
     keycodeTable[UIKeyboardHIDUsageKeyboardReturnOrEnter] = GLFW_KEY_ENTER;
@@ -64,6 +68,11 @@ int keycodeTable[UIKeyboardHIDUsageKeyboardRightGUI+1];
     keycodeTable[UIKeyboardHIDUsageKeyboardHyphen] = GLFW_KEY_MINUS;
     keycodeTable[UIKeyboardHIDUsageKeyboardEqualSign] = GLFW_KEY_EQUAL;
     keycodeTable[UIKeyboardHIDUsageKeyboardSemicolon] = GLFW_KEY_SEMICOLON;
+    keycodeTable[UIKeyboardHIDUsageKeyboardQuote] = GLFW_KEY_APOSTROPHE;
+
+    // Command keys
+    keycodeTable[UIKeyboardHIDUsageKeyboardLeftGUI] = GLFW_KEY_LEFT_SUPER;
+    keycodeTable[UIKeyboardHIDUsageKeyboardRightGUI] = GLFW_KEY_RIGHT_SUPER;
 
     // Lock keys
     keycodeTable[UIKeyboardHIDUsageKeyboardCapsLock] = GLFW_KEY_CAPS_LOCK;
@@ -77,6 +86,7 @@ int keycodeTable[UIKeyboardHIDUsageKeyboardRightGUI+1];
     keycodeTable[UIKeyboardHIDUsageKeypadPlus] = GLFW_KEY_NUMPAD_ADD;
     keycodeTable[UIKeyboardHIDUsageKeypadEnter] = GLFW_KEY_NUMPAD_ENTER;
     keycodeTable[UIKeyboardHIDUsageKeypadEqualSign] = GLFW_KEY_NUMPAD_EQUAL;
+    keycodeTable[UIKeyboardHIDUsageKeypadPeriod] = GLFW_KEY_NUMPAD_DECIMAL;
     keycodeTable[UIKeyboardHIDUsageKeypad0] = GLFW_KEY_NUMPAD_0;
     for (int i = UIKeyboardHIDUsageKeypad1; i <= UIKeyboardHIDUsageKeypad9; i++) {
         keycodeTable[i] = i - UIKeyboardHIDUsageKeypad1 + GLFW_KEY_NUMPAD_1;
@@ -104,9 +114,14 @@ int keycodeTable[UIKeyboardHIDUsageKeyboardRightGUI+1];
     if (key.modifierFlags & UIKeyModifierControl) {
         modifiers |= GLFW_MOD_CONTROL;
     }
+    BOOL isCommandHeld = (key.modifierFlags & UIKeyModifierCommand) != 0;
+    if (isCommandHeld) {
+        modifiers |= GLFW_MOD_SUPER;
+    }
 
     // send the keycode
-    int keycode = keycodeTable[key.keyCode];
+    // Globe and media keys are outside the table
+    int keycode = key.keyCode >= 0 && key.keyCode <= UIKeyboardHIDUsageKeyboardRightGUI ? keycodeTable[key.keyCode] : 0;
     if (keycode != 0) {
         CallbackBridge_nativeSendKey(keycode, 0 /* scancode */, isDown, modifiers);
     } else {
@@ -114,7 +129,8 @@ int keycodeTable[UIKeyboardHIDUsageKeyboardRightGUI+1];
     }
 
     // key.characters.length < 11: skip sending characters if the string starts with UIKeyInput
-    if (isDown && key.characters.length < 11) {
+    // Command shortcuts such as paste must not type their letter
+    if (isDown && !isCommandHeld && key.characters.length < 11) {
         for (int i = 0; i < key.characters.length; i++) {
             int keychar = [key.characters characterAtIndex:i];
             CallbackBridge_nativeSendCharMods(keychar, modifiers);
