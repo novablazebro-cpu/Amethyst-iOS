@@ -49,16 +49,21 @@ void osm_apply_current_ll() {
 
     currentBundle->osm.width = windowWidth;
     currentBundle->osm.height = windowHeight;
-    currentBundle->osm.buffer = reallocf(currentBundle->osm.buffer, windowWidth * windowHeight * 4);
+    CFMutableDataRef oldBuffer = currentBundle->osm.buffer;
+    CFIndex size = (CFIndex)currentBundle->osm.width * currentBundle->osm.height * 4;
+    currentBundle->osm.buffer = CFDataCreateMutable(NULL, size);
+    CFDataSetLength(currentBundle->osm.buffer, size);
 
-    handle.OSMesaMakeCurrent(currentBundle->osm.context, currentBundle->osm.buffer, GL_UNSIGNED_BYTE, currentBundle->osm.width, currentBundle->osm.height);
+    handle.OSMesaMakeCurrent(currentBundle->osm.context, CFDataGetMutableBytePtr(currentBundle->osm.buffer), GL_UNSIGNED_BYTE, currentBundle->osm.width, currentBundle->osm.height);
+    if (oldBuffer) CFRelease(oldBuffer);
     handle.OSMesaPixelStore(OSMESA_ROW_LENGTH, currentBundle->osm.width);
     handle.OSMesaPixelStore(OSMESA_Y_UP, 0);
 }
 
 void osm_make_current(osm_render_window_t* bundle) {
     if(!bundle) {
-        free(currentBundle->osm.buffer);
+        if (!currentBundle) return;
+        if (currentBundle->osm.buffer) CFRelease(currentBundle->osm.buffer);
         CGColorSpaceRelease(currentBundle->osm.color_space);
         currentBundle->osm.buffer = NULL;
         currentBundle->osm.color_space = NULL;
@@ -70,20 +75,32 @@ void osm_make_current(osm_render_window_t* bundle) {
     }
 
     currentBundle = (basic_render_window_t *)bundle;
-    currentBundle->osm.color_space = CGColorSpaceCreateDeviceRGB();
+    if (!currentBundle->osm.color_space) {
+        currentBundle->osm.color_space = CGColorSpaceCreateDeviceRGB();
+    }
     osm_apply_current_ll();
 }
 
+static void releaseBuffer(void *buffer, const void *data, size_t size) {
+    CFRelease(buffer);
+}
+
 void osm_swap_buffers() {
+    if (!currentBundle) return;
     osm_apply_current_ll();
     handle.glFinish(); // this will force osmesa to write the last rendered image into the buffer
     osm_render_window_t bundle = currentBundle->osm;
+    // The window can be resized before the main thread gets to this, so keep the
+    // buffer and use the size it was drawn with
+    CFRetain(bundle.buffer);
+    CGColorSpaceRetain(bundle.color_space);
     dispatch_async(dispatch_get_main_queue(), ^{
-    CGDataProviderRef bitmapProvider = CGDataProviderCreateWithData(NULL, bundle.buffer, windowWidth * windowHeight * 4, NULL);
-    CGImageRef bitmap = CGImageCreate(windowWidth, windowHeight, 8, 32, 4 * windowWidth, bundle.color_space, kCGImageAlphaNoneSkipLast | kCGBitmapByteOrderDefault, bitmapProvider, NULL, FALSE, kCGRenderingIntentDefault);
+    CGDataProviderRef bitmapProvider = CGDataProviderCreateWithData(bundle.buffer, CFDataGetBytePtr(bundle.buffer), (size_t)bundle.width * bundle.height * 4, releaseBuffer);
+    CGImageRef bitmap = CGImageCreate(bundle.width, bundle.height, 8, 32, 4 * (size_t)bundle.width, bundle.color_space, kCGImageAlphaNoneSkipLast | kCGBitmapByteOrderDefault, bitmapProvider, NULL, FALSE, kCGRenderingIntentDefault);
     SurfaceViewController.surface.layer.contents = (__bridge id)bitmap;
     CGImageRelease(bitmap);
     CGDataProviderRelease(bitmapProvider);
+    CGColorSpaceRelease(bundle.color_space);
     });
 }
 

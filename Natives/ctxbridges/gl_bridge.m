@@ -129,8 +129,11 @@ void gl_make_current(gl_render_window_t* bundle) {
 }
 
 void gl_swap_buffers() {
-    if (!handle.eglSwapBuffers(g_EglDisplay, currentBundle->gl.surface) && handle.eglGetError() == EGL_BAD_SURFACE) {
-        NSLog(@"eglSwapBuffers error 0x%x", handle.eglGetError());
+    if (!currentBundle) return;
+    // eglGetError also clears the error, so only ask once
+    EGLint error;
+    if (!handle.eglSwapBuffers(g_EglDisplay, currentBundle->gl.surface) && (error = handle.eglGetError()) == EGL_BAD_SURFACE) {
+        NSLog(@"eglSwapBuffers error 0x%x", error);
         //stopSwapBuffers = true;
         //closeGLFWWindow();
     }
@@ -142,8 +145,10 @@ void gl_swap_interval(int swapInterval) {
 
 void gl_terminate() {
     handle.eglMakeCurrent(g_EglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
-    handle.eglDestroySurface(g_EglDisplay, currentBundle->gl.surface);
-    handle.eglDestroyContext(g_EglDisplay, currentBundle->gl.context);
+    if (currentBundle) {
+        handle.eglDestroySurface(g_EglDisplay, currentBundle->gl.surface);
+        handle.eglDestroyContext(g_EglDisplay, currentBundle->gl.context);
+    }
     handle.eglTerminate(g_EglDisplay);
     handle.eglReleaseThread();
     free(currentBundle);

@@ -20,7 +20,9 @@ typedef struct {
     OSMesaContext context;
     uint32_t width, height;
     CGColorSpaceRef color_space;
-    void* buffer;
+    // Owns the pixels. An image on screen keeps its own reference, so replacing
+    // the buffer on resize does not free memory that is still being shown.
+    CFMutableDataRef buffer;
 } osm_render_window_t;
 
 void osm_swap_buffers();
