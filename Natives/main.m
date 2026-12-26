@@ -164,11 +164,11 @@ void init_redirectStdio() {
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         static BOOL filteredSessionID;
         ssize_t rsize;
-        char buf[2048];
-        while((rsize = read(pfd[0], buf, sizeof(buf)-1)) > 0) {
-            if (rsize < 2048) {
-                buf[rsize] = '\0';
-            }
+        // The spare room is for the censored text below, which can be longer than what it replaces
+        char buf[2048 + 32];
+        while((rsize = read(pfd[0], buf, 2047)) > 0) {
+            buf[rsize] = '\0';
+            @autoreleasepool {
             // Filter out Session ID here
             int index;
             if (!filteredSessionID) {
@@ -183,8 +183,10 @@ void init_redirectStdio() {
             if (canAppendToLog) {
                 [PLLogOutputView appendToLog:@(buf)];
             }
+            // No fsync here: it stalls the game when many lines are printed, and
+            // what was written survives an app crash without it
             [file writeData:[NSData dataWithBytes:buf length:rsize]];
-            [file synchronizeFile];
+            }
         }
         [file closeFile];
     });
