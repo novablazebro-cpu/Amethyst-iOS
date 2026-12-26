@@ -48,6 +48,7 @@ jmethodID method_SystemClipboardDataReceived;
     jclass vmGlfwClass;
     jboolean isGrabbing;
     jbyte* keyDownBuffer;
+    jbyte* mouseDownBuffer;
     JavaVM* runtimeJavaVMPtr;
     JNIEnv* runtimeJNIEnvPtr;
     //JavaVM* dalvikJavaVMPtr;

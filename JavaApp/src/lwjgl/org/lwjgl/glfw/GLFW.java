@@ -509,7 +509,8 @@ public class GLFW
     private static double mGLFWInitialTime;
 
     private static ArrayMap<Long, GLFWWindowProperties> mGLFWWindowMap;
-    public static final ByteBuffer keyDownBuffer = ByteBuffer.allocateDirect(317);
+    public static final ByteBuffer keyDownBuffer = ByteBuffer.allocateDirect(GLFW_KEY_LAST - 31 + 1);
+    public static final ByteBuffer mouseDownBuffer = ByteBuffer.allocateDirect(GLFW_MOUSE_BUTTON_LAST + 1);
     public static long mainContext = 0;
 
     static {
@@ -630,32 +631,28 @@ public class GLFW
     // Generated stub callback methods
     public static GLFWCharCallback glfwSetCharCallback(@NativeType("GLFWwindow *") long window, @Nullable @NativeType("GLFWcharfun") GLFWCharCallbackI cbfun) {
         GLFWCharCallback lastCallback = mGLFWCharCallback;
-        if (cbfun == null) mGLFWCharCallback = null;
-        else mGLFWCharCallback = GLFWCharCallback.createSafe(nglfwSetCharCallback(window, memAddressSafe(cbfun)));
+        mGLFWCharCallback = GLFWCharCallback.createSafe(nglfwSetCharCallback(window, memAddressSafe(cbfun)));
 
         return lastCallback;
     }
 
     public static GLFWCharModsCallback glfwSetCharModsCallback(@NativeType("GLFWwindow *") long window, @Nullable @NativeType("GLFWcharmodsfun") GLFWCharModsCallbackI cbfun) {
         GLFWCharModsCallback lastCallback = mGLFWCharModsCallback;
-        if (cbfun == null) mGLFWCharModsCallback = null;
-        else mGLFWCharModsCallback = GLFWCharModsCallback.createSafe(nglfwSetCharModsCallback(window, memAddressSafe(cbfun)));
+        mGLFWCharModsCallback = GLFWCharModsCallback.createSafe(nglfwSetCharModsCallback(window, memAddressSafe(cbfun)));
 
         return lastCallback;
     }
 
     public static GLFWCursorEnterCallback glfwSetCursorEnterCallback(@NativeType("GLFWwindow *") long window, @Nullable @NativeType("GLFWcursorenterfun") GLFWCursorEnterCallbackI cbfun) {
         GLFWCursorEnterCallback lastCallback = mGLFWCursorEnterCallback;
-        if (cbfun == null) mGLFWCursorEnterCallback = null;
-        else mGLFWCursorEnterCallback = GLFWCursorEnterCallback.createSafe(nglfwSetCursorEnterCallback(window, memAddressSafe(cbfun)));
+        mGLFWCursorEnterCallback = GLFWCursorEnterCallback.createSafe(nglfwSetCursorEnterCallback(window, memAddressSafe(cbfun)));
 
         return lastCallback;
     }
 
     public static GLFWCursorPosCallback glfwSetCursorPosCallback(@NativeType("GLFWwindow *") long window, @Nullable @NativeType("GLFWcursorposfun") GLFWCursorPosCallbackI cbfun) {
         GLFWCursorPosCallback lastCallback = mGLFWCursorPosCallback;
-        if (cbfun == null) mGLFWCursorPosCallback = null;
-        else mGLFWCursorPosCallback = GLFWCursorPosCallback.createSafe(nglfwSetCursorPosCallback(window, memAddressSafe(cbfun)));
+        mGLFWCursorPosCallback = GLFWCursorPosCallback.createSafe(nglfwSetCursorPosCallback(window, memAddressSafe(cbfun)));
 
         return lastCallback;
     }
@@ -678,8 +675,7 @@ public class GLFW
 
     public static GLFWFramebufferSizeCallback glfwSetFramebufferSizeCallback(@NativeType("GLFWwindow *") long window, @Nullable @NativeType("GLFWframebuffersizefun") GLFWFramebufferSizeCallbackI cbfun) {
         GLFWFramebufferSizeCallback lastCallback = mGLFWFramebufferSizeCallback;
-        if (cbfun == null) mGLFWFramebufferSizeCallback = null;
-        else mGLFWFramebufferSizeCallback = GLFWFramebufferSizeCallback.createSafe(nglfwSetFramebufferSizeCallback(window, memAddressSafe(cbfun)));
+        mGLFWFramebufferSizeCallback = GLFWFramebufferSizeCallback.createSafe(nglfwSetFramebufferSizeCallback(window, memAddressSafe(cbfun)));
 
         return lastCallback;
     }
@@ -694,8 +690,7 @@ public class GLFW
 
     public static GLFWKeyCallback glfwSetKeyCallback(@NativeType("GLFWwindow *") long window, @Nullable @NativeType("GLFWkeyfun") GLFWKeyCallbackI cbfun) {
         GLFWKeyCallback lastCallback = mGLFWKeyCallback;
-        if (cbfun == null) mGLFWKeyCallback = null;
-        else mGLFWKeyCallback = GLFWKeyCallback.createSafe(nglfwSetKeyCallback(window, memAddressSafe(cbfun)));
+        mGLFWKeyCallback = GLFWKeyCallback.createSafe(nglfwSetKeyCallback(window, memAddressSafe(cbfun)));
 
         return lastCallback;
     }
@@ -710,16 +705,14 @@ public class GLFW
 
     public static GLFWMouseButtonCallback glfwSetMouseButtonCallback(@NativeType("GLFWwindow *") long window, @Nullable @NativeType("GLFWmousebuttonfun") GLFWMouseButtonCallbackI cbfun) {
         GLFWMouseButtonCallback lastCallback = mGLFWMouseButtonCallback;
-        if (cbfun == null) mGLFWMouseButtonCallback = null;
-        else mGLFWMouseButtonCallback = GLFWMouseButtonCallback.createSafe(nglfwSetMouseButtonCallback(window, memAddressSafe(cbfun)));
+        mGLFWMouseButtonCallback = GLFWMouseButtonCallback.createSafe(nglfwSetMouseButtonCallback(window, memAddressSafe(cbfun)));
 
         return lastCallback;
     }
 
     public static GLFWScrollCallback glfwSetScrollCallback(@NativeType("GLFWwindow *") long window, @Nullable @NativeType("GLFWscrollfun") GLFWScrollCallbackI cbfun) {
         GLFWScrollCallback lastCallback = mGLFWScrollCallback;
-        if (cbfun == null) mGLFWScrollCallback = null;
-        else mGLFWScrollCallback = GLFWScrollCallback.createSafe(nglfwSetScrollCallback(window, memAddressSafe(cbfun)));
+        mGLFWScrollCallback = GLFWScrollCallback.createSafe(nglfwSetScrollCallback(window, memAddressSafe(cbfun)));
 
         return lastCallback;
     }
@@ -781,8 +774,7 @@ public class GLFW
 
     public static GLFWWindowSizeCallback glfwSetWindowSizeCallback(@NativeType("GLFWwindow *") long window, @Nullable @NativeType("GLFWwindowsizefun") GLFWWindowSizeCallbackI cbfun) {
         GLFWWindowSizeCallback lastCallback = mGLFWWindowSizeCallback;
-        if (cbfun == null) mGLFWWindowSizeCallback = null;
-        else mGLFWWindowSizeCallback = GLFWWindowSizeCallback.createSafe(nglfwSetWindowSizeCallback(window, memAddressSafe(cbfun)));
+        mGLFWWindowSizeCallback = GLFWWindowSizeCallback.createSafe(nglfwSetWindowSizeCallback(window, memAddressSafe(cbfun)));
 
         return lastCallback;
     }
@@ -825,15 +817,15 @@ public class GLFW
             checkSafe(width, 1);
             checkSafe(height, 1);
         }
-        width.put(internalGetWindow(window).width);
-        height.put(internalGetWindow(window).height);
+        if (width != null) width.put(width.position(), internalGetWindow(window).width);
+        if (height != null) height.put(height.position(), internalGetWindow(window).height);
     }
 
     @Nullable
     @NativeType("GLFWmonitor **")
     public static PointerBuffer glfwGetMonitors() {
         PointerBuffer pBuffer = PointerBuffer.allocateDirect(1);
-        pBuffer.put(glfwGetPrimaryMonitor());
+        pBuffer.put(0, glfwGetPrimaryMonitor());
         return pBuffer;
     }
 
@@ -848,8 +840,8 @@ public class GLFW
             checkSafe(ypos, 1);
         }
 
-        xpos.put(0);
-        ypos.put(0);
+        if (xpos != null) xpos.put(xpos.position(), 0);
+        if (ypos != null) ypos.put(ypos.position(), 0);
     }
 
     public static void glfwGetMonitorWorkarea(@NativeType("GLFWmonitor *") long monitor, @Nullable @NativeType("int *") IntBuffer xpos, @Nullable @NativeType("int *") IntBuffer ypos, @Nullable @NativeType("int *") IntBuffer width, @Nullable @NativeType("int *") IntBuffer height) {
@@ -860,10 +852,10 @@ public class GLFW
             checkSafe(height, 1);
         }
 
-        xpos.put(0);
-        ypos.put(0);
-        width.put(mGLFWWindowWidth);
-        height.put(mGLFWWindowHeight);
+        if (xpos != null) xpos.put(xpos.position(), 0);
+        if (ypos != null) ypos.put(ypos.position(), 0);
+        if (width != null) width.put(width.position(), mGLFWWindowWidth);
+        if (height != null) height.put(height.position(), mGLFWWindowHeight);
     }
 
     @NativeType("GLFWmonitor *")
@@ -891,9 +883,9 @@ public class GLFW
             checkSafe(rev, 1);
         }
 
-        major.put(GLFW_VERSION_MAJOR);
-        minor.put(GLFW_VERSION_MINOR);
-        rev.put(GLFW_VERSION_REVISION);
+        if (major != null) major.put(major.position(), GLFW_VERSION_MAJOR);
+        if (minor != null) minor.put(minor.position(), GLFW_VERSION_MINOR);
+        if (rev != null) rev.put(rev.position(), GLFW_VERSION_REVISION);
     }
 
     public static String glfwGetVersionString() {
@@ -907,16 +899,8 @@ public class GLFW
     @Nullable
     @NativeType("GLFWvidmode const *")
     public static GLFWVidMode.Buffer glfwGetVideoModes(@NativeType("GLFWmonitor *") long monitor) {
-        MemoryStack stack = stackGet(); int stackPointer = stack.getPointer();
-        try {
-            // long __result = nglfwGetVideoModes(monitor, memAddress(count));
-            long __result = glfwGetVideoMode(monitor).address();
-            GLFWVidMode.Buffer buffer = GLFWVidMode.createSafe(__result, 1);
-            buffer.put(glfwGetVideoMode(monitor));
-            return buffer;
-        } finally {
-            stack.setPointer(stackPointer);
-        }
+        // A view of the one mode we have
+        return GLFWVidMode.createSafe(glfwGetVideoMode(monitor).address(), 1);
     }
 
     @Nullable
@@ -954,16 +938,15 @@ public class GLFW
     }
 
     public static void glfwSetTime(double time) {
-        mGLFWInitialTime = System.nanoTime() - (long) time;
+        mGLFWInitialTime = System.nanoTime() - time * 1.e9;
     }
 
     public static long glfwGetTimerValue() {
-        return System.currentTimeMillis();
+        return System.nanoTime();
     }
 
     public static long glfwGetTimerFrequency() {
-        // FIXME set correct value!!
-        return 60;
+        return 1_000_000_000L;
     }
 
     // GLFW Window functions
@@ -1008,8 +991,8 @@ public class GLFW
     }
 
     public static void glfwGetWindowSize(long window, IntBuffer width, IntBuffer height) {
-        if (width != null) width.put(internalGetWindow(window).width);
-        if (height != null) height.put(internalGetWindow(window).height);
+        if (width != null) width.put(width.position(), internalGetWindow(window).width);
+        if (height != null) height.put(height.position(), internalGetWindow(window).height);
     }
 
     public static void glfwSetWindowSizeLimits(@NativeType("GLFWwindow *") long window, int minwidth, int minheight, int maxwidth, int maxheight) {
@@ -1117,7 +1100,7 @@ public class GLFW
     }
 
     public static int glfwGetMouseButton(@NativeType("GLFWwindow *") long window, int button) {
-        return 0;
+        return button >= 0 && button <= GLFW_MOUSE_BUTTON_LAST ? mouseDownBuffer.get(button) : 0;
     }
     public static void glfwGetCursorPos(@NativeType("GLFWwindow *") long window, @Nullable @NativeType("double *") DoubleBuffer xpos, @Nullable @NativeType("double *") DoubleBuffer ypos) {
         if (CHECKS) {
@@ -1159,7 +1142,7 @@ public class GLFW
     }
 
     public static void glfwSetClipboardString(@NativeType("GLFWwindow *") long window, @NativeType("char const *") CharSequence string) {
-        glfwSetClipboardString(window, memUTF8Safe(string));
+        CallbackBridge.nativeClipboard(CallbackBridge.CLIPBOARD_COPY, string.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     public static String glfwGetClipboardString(@NativeType("GLFWwindow *") long window) {
@@ -1189,7 +1172,7 @@ public class GLFW
             return buttonData;
         }else return null;
     }
-    public static ByteBuffer glfwGetjoystickHats(int jid) {
+    public static ByteBuffer glfwGetJoystickHats(int jid) {
         return null;
     }
     public static boolean glfwJoystickIsGamepad(int jid) {

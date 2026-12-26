@@ -215,6 +215,9 @@ void JNI_OnLoadGLFW() {
     jfieldID field_keyDownBuffer = (*runtimeJNIEnvPtr)->GetStaticFieldID(runtimeJNIEnvPtr, vmGlfwClass, "keyDownBuffer", "Ljava/nio/ByteBuffer;");
     jobject keyDownBufferJ = (*runtimeJNIEnvPtr)->GetStaticObjectField(runtimeJNIEnvPtr, vmGlfwClass, field_keyDownBuffer);
     keyDownBuffer = (*runtimeJNIEnvPtr)->GetDirectBufferAddress(runtimeJNIEnvPtr, keyDownBufferJ);
+    jfieldID field_mouseDownBuffer = (*runtimeJNIEnvPtr)->GetStaticFieldID(runtimeJNIEnvPtr, vmGlfwClass, "mouseDownBuffer", "Ljava/nio/ByteBuffer;");
+    jobject mouseDownBufferJ = (*runtimeJNIEnvPtr)->GetStaticObjectField(runtimeJNIEnvPtr, vmGlfwClass, field_mouseDownBuffer);
+    mouseDownBuffer = (*runtimeJNIEnvPtr)->GetDirectBufferAddress(runtimeJNIEnvPtr, mouseDownBufferJ);
 }
 
 jint JNI_OnLoad(JavaVM* vm, void* reserved) {
@@ -259,7 +262,11 @@ ADD_CALLBACK_WWIN(WindowSize)
 void handleFramebufferSizeJava(void* window, int w, int h) {
     if(GLFW_invoke_CursorEnter)GLFW_invoke_CursorEnter(window, 1);
     if(GLFW_invoke_WindowPos)GLFW_invoke_WindowPos(window, 0, 0);
-    (*runtimeJNIEnvPtr)->CallStaticVoidMethod(runtimeJNIEnvPtr, vmGlfwClass, method_internalWindowSizeChanged, (long)window, w, h);
+    // Old versions poll events on another thread than the one that loaded us,
+    // and a JNIEnv is only valid on its own thread
+    JNIEnv *env = NULL;
+    if ((*runtimeJavaVMPtr)->GetEnv(runtimeJavaVMPtr, (void **)&env, JNI_VERSION_1_4) != JNI_OK) return;
+    (*env)->CallStaticVoidMethod(env, vmGlfwClass, method_internalWindowSizeChanged, (jlong)window, w, h);
 }
 
 // Input arrives on the main thread while the game thread drains it. The events
@@ -469,7 +476,8 @@ void CallbackBridge_nativeSetInputReady(BOOL inputReady) {
             GLFW_invoke_FramebufferSize((void*) showingWindow, windowWidth, windowHeight);
         }
         if (GLFW_invoke_WindowSize) {
-            GLFW_invoke_FramebufferSize((void*) showingWindow, windowWidth, windowHeight);
+            hackFix18LWJGL(GLFW_invoke_WindowSize);
+            GLFW_invoke_WindowSize((void*) showingWindow, windowWidth, windowHeight);
         }
     }
 }
@@ -573,7 +581,10 @@ char getKeyModifiers(int key, int action) {
 
 void CallbackBridge_nativeSendKey(int key, int scancode, int action, int mods) {
     if (GLFW_invoke_Key && isInputReady) {
-        keyDownBuffer[MAX(0, key-31)]=(jbyte)action;
+        // Custom layouts can contain any keycode
+        if (key <= GLFW_KEY_LAST) {
+            keyDownBuffer[MAX(0, key-31)]=(jbyte)action;
+        }
         if (mods == 0) {
             mods = getKeyModifiers(key, action);
         }
@@ -595,6 +606,9 @@ void CallbackBridge_nativeSendKey(int key, int scancode, int action, int mods) {
 
 void CallbackBridge_nativeSendMouseButton(int button, int action, int mods) {
     if (isInputReady) {
+        if (button >= 0 && button <= GLFW_MOUSE_BUTTON_LAST && mouseDownBuffer) {
+            mouseDownBuffer[button] = (jbyte)action;
+        }
         if (button == -1) {
         } else if (GLFW_invoke_MouseButton) {
             if (mods == 0) {
