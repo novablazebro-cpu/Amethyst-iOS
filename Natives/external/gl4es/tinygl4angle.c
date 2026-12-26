@@ -88,8 +88,9 @@ void glShaderSource(GLuint shader, GLsizei count, const GLchar * const *string, 
     }
     // are there #version?
     if (!strncmp(source2, "#version ", 9)) {
-        if (!strncmp(&source2[13], "es", 2)) {
+        if (strlen(source2) > 13 && !strncmp(&source2[13], "es", 2)) {
             // This is for gl4es. TODO: maybe remove 'es' aswell?
+            free(source);
             return;
         }
         converted = strdup(source2);
@@ -103,21 +104,22 @@ void glShaderSource(GLuint shader, GLsizei count, const GLchar * const *string, 
             }
         }
         // remove "core", is it safe?
-        if (!strncmp(&converted[13], "core", 4)) {
+        if (strlen(converted) > 13 && !strncmp(&converted[13], "core", 4)) {
             strncpy(&converted[13], "\n//c", 4);
         }
     } else {
-        converted = calloc(1, strlen(source) + 13);
-        strcpy(converted, "#version 120\n");
-        strcpy(&converted[13], strdup(source));
+        const char *version = "#version 120\n";
+        converted = calloc(1, strlen(version) + strlen(source) + 1);
+        strcpy(converted, version);
+        strcat(converted, source);
     }
 
-    int convertedLen = strlen(converted);
+    int convertedLen = strlen(converted) + 1; // size of the buffer
 
 #ifdef __APPLE__
     // patch OptiFine 1.17.x
     if (FindString(converted, "\nuniform mat4 textureMatrix = mat4(1.0);")) {
-        InplaceReplace(converted, &convertedLen, "\nuniform mat4 textureMatrix = mat4(1.0);", "\n#define textureMatrix mat4(1.0)");
+        converted = InplaceReplace(converted, &convertedLen, "\nuniform mat4 textureMatrix = mat4(1.0);", "\n#define textureMatrix mat4(1.0)");
     }
 #endif
 
