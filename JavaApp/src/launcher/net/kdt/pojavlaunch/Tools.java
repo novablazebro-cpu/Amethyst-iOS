@@ -6,6 +6,7 @@ import com.google.gson.GsonBuilder;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.BufferedWriter;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileFilter;
 import java.io.FileInputStream;
@@ -270,7 +271,8 @@ public final class Tools {
             if (libItem.name.startsWith("net.java.dev.jna:jna:")) {
                 // Special handling for LabyMod 1.8.9 and Forge 1.12.2(?)
                 // we have libjnidispatch 5.13.0 in Frameworks directory
-                if (Integer.parseInt(version[0]) >= 5 && Integer.parseInt(version[1]) >= 13) continue;
+                int major = Integer.parseInt(version[0]);
+                if (major > 5 || (major == 5 && Integer.parseInt(version[1]) >= 13)) continue;
                 //System.out.println("Library " + libItem.name + " has been changed to version 5.13.0");
                 
 createLibraryInfo(libItem);
@@ -368,6 +370,8 @@ createLibraryInfo(libItem);
                             String perCustomArgStr = (String) perCustomArg;
                             // Check if there is a duplicate argument on combine
                             if (perCustomArgStr.startsWith("--") && totalArgList.contains(perCustomArgStr)) {
+                                // A flag at the very end has no value to skip
+                                if (i + 1 >= customVer.arguments.game.length) break;
                                 perCustomArg = customVer.arguments.game[i + 1];
                                 if (perCustomArg instanceof String) {
                                     perCustomArgStr = (String) perCustomArg;
@@ -417,13 +421,10 @@ createLibraryInfo(libItem);
     }
     
     public static String convertStream(InputStream inputStream, Charset charset) throws IOException {
-        String out = "";
-        int len;
-        byte[] buf = new byte[512];
-        while((len = inputStream.read(buf))!=-1) {
-            out += new String(buf,0,len,charset);
-        }
-        return out;
+        // Decode once at the end, a character can be split across two reads
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        copy(inputStream, out);
+        return new String(out.toByteArray(), charset);
     }
 
     public static void copy(final InputStream input, final OutputStream output) throws IOException {
@@ -456,17 +457,13 @@ createLibraryInfo(libItem);
     }
 
     public static String read(InputStream is) throws IOException {
-        String out = "";
-        int len;
-        byte[] buf = new byte[512];
-        while((len = is.read(buf))!=-1) {
-            out += new String(buf,0,len);
-        }
-        return out;
+        return convertStream(is);
     }
 
     public static String read(String path) throws IOException {
-        return read(new FileInputStream(path));
+        try (InputStream is = new FileInputStream(path)) {
+            return read(is);
+        }
     }
 
     public static void write(String path, byte[] content) throws IOException
@@ -481,6 +478,6 @@ createLibraryInfo(libItem);
     }
 
     public static void write(String path, String content) throws IOException {
-        write(path, content.getBytes());
+        write(path, content.getBytes(Charset.forName("UTF-8")));
     }
 }

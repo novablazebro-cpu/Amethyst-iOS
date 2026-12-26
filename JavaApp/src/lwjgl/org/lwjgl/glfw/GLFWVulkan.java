@@ -121,14 +121,14 @@ public class GLFWVulkan {
     @Nullable
     @NativeType("char const **")
     public static PointerBuffer glfwGetRequiredInstanceExtensions() {
-        MemoryStack stack = MemoryStack.stackPush();
-        String platformSurface;
-        if (Platform.get() == Platform.MACOSX) {
-            platformSurface = "VK_EXT_metal_surface";
-        } else {
-            platformSurface = "VK_KHR_android_surface";
-        }
-        return stack.pointers(stack.UTF8(KHRSurface.VK_KHR_SURFACE_EXTENSION_NAME), stack.UTF8(platformSurface));
+        return RequiredExtensions.NAMES.duplicate();
+    }
+
+    /** GLFW owns this list and keeps it valid until it is terminated, so it is never freed. */
+    private static final class RequiredExtensions {
+        static final PointerBuffer NAMES = memAllocPointer(2)
+            .put(0, memUTF8(KHRSurface.VK_KHR_SURFACE_EXTENSION_NAME))
+            .put(1, memUTF8(Platform.get() == Platform.MACOSX ? "VK_EXT_metal_surface" : "VK_KHR_android_surface"));
     }
 
     /**
@@ -286,7 +286,11 @@ public class GLFWVulkan {
                 .calloc()
                 .sType(VK_STRUCTURE_TYPE_METAL_SURFACE_CREATE_INFO_EXT)
                 .pLayer(PointerBuffer.create(window, 1));
-            return vkCreateMetalSurfaceEXT(instance, pCreateInfo, null, surface);
+            try {
+                return vkCreateMetalSurfaceEXT(instance, pCreateInfo, null, surface);
+            } finally {
+                pCreateInfo.free();
+            }
         } /* else {
             VkAndroidSurfaceCreateInfoKHR pCreateInfo = VkAndroidSurfaceCreateInfoKHR
                 .calloc()
@@ -300,11 +304,12 @@ public class GLFWVulkan {
     /** Array version of: {@link #glfwCreateWindowSurface CreateWindowSurface} */
     @NativeType("VkResult")
     public static int glfwCreateWindowSurface(VkInstance instance, @NativeType("GLFWwindow *") long window, @Nullable @NativeType("VkAllocationCallbacks const *") VkAllocationCallbacks allocator, @NativeType("VkSurfaceKHR *") long[] surface) {
-        MemoryStack stack = stackGet();
-        LongBuffer pSurface = stack.mallocLong(1);
-        int result = glfwCreateWindowSurface(instance, window, allocator, pSurface);
-        surface[0] = pSurface.get(0);
-        return result;
+        try (MemoryStack stack = stackPush()) {
+            LongBuffer pSurface = stack.mallocLong(1);
+            int result = glfwCreateWindowSurface(instance, window, allocator, pSurface);
+            surface[0] = pSurface.get(0);
+            return result;
+        }
     }
 
     /**

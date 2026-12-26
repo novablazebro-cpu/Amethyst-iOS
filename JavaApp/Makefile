@@ -2,43 +2,29 @@
 SOURCEDIR := src
 OUTPUTDIR := build
 
-SOURCES := $(shell find $(SOURCEDIR) -type f -name '*.java')
-CLASSES := $(SOURCES:$(SOURCEDIR)/%.java=$(OUTPUTDIR)/%.class)
-
 TARGETS := $(shell find $(SOURCEDIR) -mindepth 1 -maxdepth 1 -type d)
 TARGETS := $(TARGETS:$(SOURCEDIR)/%=$(OUTPUTDIR)/%.jar)
 
 # Add all jars to classpath and allow compiling with private API
-JCFLAGS := -cp "$(subst $() $(),:,$(wildcard $(SOURCEDIR)/*/):$(wildcard libs/*/*.jar))" -XDignore.symbol.file
+JCFLAGS := -cp "$(subst $() $(),:,$(wildcard $(SOURCEDIR)/*/):$(wildcard libs/*/*.jar))" -XDignore.symbol.file -implicit:none
 
 all: $(TARGETS)
 	
-# Sometimes the CI produces empty class file resulting in broken jar, so we check and abort here
-check_empty_classes:
-	@set -e
-	@echo "Checking for empty class files"
-	$(eval EMPTY_CLASSES := $(shell find $(OUTPUTDIR) -name '*.class' -size 0))
-	@if [ -n "$(EMPTY_CLASSES)" ]; then \
-		echo "Error: found empty class files in $@: $(EMPTY_CLASSES)"; \
-		exit 1; \
-	fi
+# Compile each jar in one go, into a folder of its own. One javac per file meant
+# parallel builds overwrote each other's output and produced broken jars.
+.SECONDEXPANSION:
+$(OUTPUTDIR)/%.compiled: $$(shell find $(SOURCEDIR)/$$* -name '*.java')
+	@echo "Compiling $*"
+	@mkdir -p $(OUTPUTDIR)/$*
+	@$(BOOTJDK)/javac $(JCFLAGS) -d $(OUTPUTDIR)/$* $^
+	@touch $@
 
-# Rules for building java class
-$(CLASSES): $(OUTPUTDIR)/%.class: $(SOURCEDIR)/%.java
-	@set -e
-	$(eval TARGET=$(word 2, $(subst /, ,$@)))
-	@mkdir -p $(OUTPUTDIR)/classes
-	@mkdir -p $(dir $@)
-	@echo "Compiling $<"
-	@$(BOOTJDK)/javac $(JCFLAGS) -d $(OUTPUTDIR)/classes $<
-	@cp $(@:$(OUTPUTDIR)/$(TARGET)/%.class=$(OUTPUTDIR)/classes/%*.class) $(dir $@)/
-
-$(OUTPUTDIR)/launcher.jar: $(CLASSES) check_empty_classes
+$(OUTPUTDIR)/launcher.jar: $(OUTPUTDIR)/launcher.compiled
 	@set -e
 	@echo "Creating $@"
 	@$(BOOTJDK)/jar -cf $@ -C $(basename $@) .
 
-$(OUTPUTDIR)/lwjgl.jar: $(CLASSES) check_empty_classes
+$(OUTPUTDIR)/lwjgl.jar: $(OUTPUTDIR)/lwjgl.compiled
 	@set -e
 	@echo "Creating $@"
 	@mkdir -p $(OUTPUTDIR)/lwjgl_lib
@@ -46,7 +32,7 @@ $(OUTPUTDIR)/lwjgl.jar: $(CLASSES) check_empty_classes
 	@cp -R $(OUTPUTDIR)/lwjgl/* $(OUTPUTDIR)/lwjgl_lib/
 	@$(BOOTJDK)/jar -cf $@ -C $(OUTPUTDIR)/lwjgl_lib .
 
-$(OUTPUTDIR)/patchjna_agent.jar: $(CLASSES)
+$(OUTPUTDIR)/patchjna_agent.jar: $(OUTPUTDIR)/patchjna_agent.compiled
 	@set -e
 	@mv $(basename $@)/com/sun/jna/Platform.class $(basename $@)/com/sun/jna/Platform.class.patch
 	@echo "Creating $@"
