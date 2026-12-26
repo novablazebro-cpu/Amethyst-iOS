@@ -105,3 +105,16 @@ What we found, why it matters, and how to check it yourself. Newest lessons go a
 **Question:** the GPU is the limit and you make the CPU code twice as fast. What happens to FPS?
 
 <details><summary>Answer</summary>Almost nothing. The CPU just waits longer for the GPU.</details>
+
+### 8. One number instead of 18,000 calls
+**What we found:** Sodium keeps many chunk sections in one big buffer. Each section's index list starts counting at 0, so the driver has to add an offset, called the base vertex. The iPad's driver offers no simple call for that, so MobileGlues rewrote every index on the CPU, every frame.
+
+**Why it matters:** in a test with 2,000 sections, that took 18,002 driver calls and about 25 MB of copying. Asking the GPU to do the addition took 1 call and no copying.
+
+**How we found it:** the plan assumed the driver could do it. We opened the driver file we ship and found that the function only returns an error.
+
+**Try it yourself:** search `latestlog.txt` for `ANGLE batch call` after entering a world with Sodium.
+
+**Question:** we counted calls with a fake driver. Why is that not proof of more FPS?
+
+<details><summary>Answer</summary>The fake driver does no drawing. The real one still loops over every section, and the GPU still has the same work. Only the iPad can say how much time is saved.</details>

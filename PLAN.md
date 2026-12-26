@@ -28,12 +28,12 @@ Everything below comes from reading code. No FPS gain has been measured yet.
 | 1 | Turn on compiler optimization | Builds. Run 51757318791 is the app to test. Not tested on a device |
 | 2 | Update MobileGlues | Not started |
 | 2b | Shader cache folder | Not started |
-| 3 | Sodium batch drawing | Not started |
+| 3 | Sodium batch drawing | Written on `claude/affectionate-thompson-97miwh`, not tested on a device. The step below had the wrong starting point, see `AUDIT.md` section 1 |
 | 4 | Core priority | Not started |
 | 4b | Real sleep for FPS caps | Not started |
 | 5 | Steady Mode | Not started |
 | 6 | Lag graph | Not started |
-| 7 | Clean-up: touch bugs and log file | Not started |
+| 7 | Clean-up: touch bugs and log file | Written on `claude/affectionate-thompson-97miwh` with the other bug fixes, not tested on a device |
 
 Steps 2b, 4b and 7 come from `IDEAS.md` on `nova/ideas` (ideas 4.1, 3.1, and 5.1 with 2.1). They were checked against the code and corrected where noted. The "b" numbers keep the old step numbers unchanged.
 

@@ -2,7 +2,7 @@
 
 This covers `main` at `f98c413` and the MobileGlues version it pins (`f0fb4d3`). I also checked it against `PLAN.md` and `IDEAS.md` on the `nova/*` branches, so it lists what is new, what those files got wrong, and what I could prove by running code.
 
-No app code was changed. Nothing here was tested on an iPad, and there are no FPS claims. Timings come from a Linux x86 machine with a fake graphics driver, so only the ratios and counts mean anything.
+The audit itself changed no app code. The fixes came later and are listed in section 8. Nothing here was tested on an iPad, and there are no FPS claims. Timings come from a Linux x86 machine with a fake graphics driver, so only the ratios and counts mean anything.
 
 How sure each item is:
 
@@ -121,3 +121,44 @@ Neither is proven to help on an iPad.
 4. Do step 3 with the fix from section 1. This is the change I expect to matter most with Sodium.
 5. Fix the input queue and bugs 1, 3 and 4 as separate small commits.
 6. Continue with steps 2b and 4 onwards.
+
+## 8. What is fixed on this branch
+
+One commit per topic, so a bad one can be reverted alone. None of it has run on an iPad yet.
+
+| Commit | Covers | How it was checked |
+|---|---|---|
+| Stop losing input | Lost touches and keys | The real queue code with three senders and two windows, under a race checker. 0 lost and 0 doubled, against 4% to 27% lost before |
+| Make the GLFW stand-in behave like GLFW | Bugs 5, 6, 11, and `IDEAS.md` 9, 10, 11 | Compiled only |
+| Fix launcher Java bugs | Forge splash, JNA check, JNA agent, Vulkan leaks, build race | Agent and file reading ran on Java 8. The jars have the same contents as before |
+| Fix stuck and wrong touch and controller input | Bugs 3, 4, 12, both joystick bugs, the mouse typo, unmapped buttons | Compiled only |
+| Map missing hardware keys | Bug 10 | Compiled only |
+| Use Java 25 when a game needs it | Bug 1 | Compiled only |
+| Compare full library names | Bug 7 | Compiled only |
+| Share the current GL context | Bug 2 and the Zink resize crash | Compiled only |
+| Fix the clipboard crash and broken emoji | `IDEAS.md` 2 | Compiled only |
+| Stop the log from stalling the game | Bug 8 and the forced writes | Compiled only |
+| Fix memory errors in the ANGLE shader wrapper | `IDEAS.md` 6 | The real file under a memory checker. The old one fails, the new one is clean |
+| Clean up unsafe system calls | `IDEAS.md` 1, 4, 5, 7 | Compiled only |
+| Draw Sodium chunks with one driver call | Section 1 and bug 9 | Real MobileGlues code with a fake driver. Both paths draw the same vertices, with 1 call where there were 18,002 |
+
+"Compiled only" means exactly that. Those need a look on the iPad.
+
+### Comparing the Sodium fix in a single build
+
+Add this line to the custom environment variables in the app to turn the new path off, and remove it to turn it back on:
+
+```
+ANGLE_FEATURE_OVERRIDES_ENABLED=
+```
+
+When the new path is in use, `latestlog.txt` says `glMultiDrawElementsBaseVertex uses the ANGLE batch call` the first time Sodium draws. If chunks are missing or flicker, turn it off and tell me.
+
+### Not fixed
+
+- `libopenal.dylib` needs a fresh optimized build of OpenAL Soft for iOS.
+- `glfwWaitEventsTimeout` is still empty, so FPS caps keep a core busy. Step 4b of the plan wants that behind a switch and after step 4.
+- The fake controller that is always reported as connected. It is unclear whether something depends on it.
+- The new MobileGlues builds with `-O2`. That only matters after step 2.
+
+Step 2 will replace the MobileGlues files, so the patch in `patches/mobileglues` will stop applying and the build will say so. The batch call then has to be ported to the new version.
