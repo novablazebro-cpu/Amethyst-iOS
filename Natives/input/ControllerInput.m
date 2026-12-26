@@ -243,6 +243,10 @@ static char lastWalkDirection = -1;
 }
 
 + (void)unregisterControllerCallbacks:(GCController *)controller {
+    // Nothing reports the sticks going back to the centre once it is gone
+    [self sendWalkDirection:-1];
+    lastXValue = lastYValue = 0;
+
     GCExtendedGamepad *gamepad = controller.extendedGamepad;
     gamepad.leftShoulder.pressedChangedHandler = nil;
     gamepad.rightShoulder.pressedChangedHandler = nil;
