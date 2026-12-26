@@ -15,8 +15,8 @@
 #include <assert.h>
 #include <dlfcn.h>
 #include <libgen.h>
+#include <os/lock.h>
 #include <stdlib.h>
-#include <stdatomic.h>
 
 #include "jni.h"
 #include "glfw_keycodes.h"
@@ -262,99 +262,139 @@ void handleFramebufferSizeJava(void* window, int w, int h) {
     (*runtimeJNIEnvPtr)->CallStaticVoidMethod(runtimeJNIEnvPtr, vmGlfwClass, method_internalWindowSizeChanged, (long)window, w, h);
 }
 
+// Input arrives on the main thread while the game thread drains it. The events
+// array is a ring indexed by ever-growing sequence numbers. queueLock guards the
+// numbers and the cursor position. Never hold it while calling into Java, since
+// a callback can come straight back here (glfwSetCursorPos, glfwPollEvents).
+#define EVENT_QUEUE_SIZE (sizeof(events) / sizeof(events[0]))
+static os_unfair_lock queueLock = OS_UNFAIR_LOCK_INIT;
+static size_t queueWritten; // next slot to write
+static size_t queueClaimed; // everything before this belongs to some poll
+static size_t queueFreed;   // everything before this can be overwritten
+// Only used by the thread that polls events
+static size_t batchStart, batchEnd;
+static bool batchActive;
+static int pumpDepth;
+
+static void dispatchEvent(void* window, GLFWInputEvent event) {
+    switch(event.type) {
+        case EVENT_TYPE_CHAR:
+            if(GLFW_invoke_Char) GLFW_invoke_Char(window, event.i1);
+            break;
+        case EVENT_TYPE_CHAR_MODS:
+            if(GLFW_invoke_CharMods) GLFW_invoke_CharMods(window, event.i1, event.i2);
+            break;
+        case EVENT_TYPE_KEY:
+            if(GLFW_invoke_Key) GLFW_invoke_Key(window, event.i1, event.i2, event.i3, event.i4);
+            break;
+        case EVENT_TYPE_MOUSE_BUTTON:
+            if(GLFW_invoke_MouseButton) GLFW_invoke_MouseButton(window, event.i1, event.i2, event.i3);
+            break;
+        case EVENT_TYPE_SCROLL:
+            if(GLFW_invoke_Scroll) GLFW_invoke_Scroll(window, event.f1, event.f2);
+            break;
+        case EVENT_TYPE_FRAMEBUFFER_SIZE:
+            handleFramebufferSizeJava(window, event.i1, event.i2);
+            if(GLFW_invoke_FramebufferSize) GLFW_invoke_FramebufferSize(window, event.i1, event.i2);
+            break;
+        case EVENT_TYPE_WINDOW_SIZE:
+            handleFramebufferSizeJava(window, event.i1, event.i2);
+            if(GLFW_invoke_WindowSize) GLFW_invoke_WindowSize(window, event.i1, event.i2);
+            break;
+    }
+}
+
+// glfwPollEvents calls this once per window, then pojavRewindEvents once.
+// Every window gets the same batch. Events that arrive meanwhile wait for the
+// next poll. A callback may poll again (Minecraft does while loading a world),
+// and that inner poll gets a batch of its own.
 void pojavPumpEvents(void* window) {
     static BOOL setInputReady = NO;
     if(!setInputReady) {
         setInputReady = YES;
         CallbackBridge_nativeSetInputReady(YES);
     }
-    //__android_log_print(ANDROID_LOG_INFO, "input_bridge_v3", "pojavPumpevents %d", eventCounter);
-    size_t counter = atomic_load_explicit(&eventCounter, memory_order_acquire);
-    if((cLastX != cursorX || cLastY != cursorY) && GLFW_invoke_CursorPos) {
-        cLastX = cursorX;
-        cLastY = cursorY;
-        if (isUseStackQueueCall)
-            GLFW_invoke_CursorPos(window, cursorX, cursorY);
+
+    os_unfair_lock_lock(&queueLock);
+    if (!batchActive) {
+        batchStart = queueClaimed;
+        batchEnd = queueClaimed = queueWritten;
+        batchActive = true;
     }
-    for(size_t i = 0; i < counter; i++) {
-        GLFWInputEvent event = events[i];
-        switch(event.type) {
-            case EVENT_TYPE_CHAR:
-                if(GLFW_invoke_Char) GLFW_invoke_Char(window, event.i1);
-                break;
-            case EVENT_TYPE_CHAR_MODS:
-                if(GLFW_invoke_CharMods) GLFW_invoke_CharMods(window, event.i1, event.i2);
-                break;
-            case EVENT_TYPE_KEY:
-                if(GLFW_invoke_Key) GLFW_invoke_Key(window, event.i1, event.i2, event.i3, event.i4);
-                break;
-            case EVENT_TYPE_MOUSE_BUTTON:
-                if(GLFW_invoke_MouseButton) GLFW_invoke_MouseButton(window, event.i1, event.i2, event.i3);
-                break;
-            case EVENT_TYPE_SCROLL:
-                if(GLFW_invoke_Scroll) GLFW_invoke_Scroll(window, event.f1, event.f2);
-                break;
-            case EVENT_TYPE_FRAMEBUFFER_SIZE:
-                handleFramebufferSizeJava(window, event.i1, event.i2);
-                if(GLFW_invoke_FramebufferSize) GLFW_invoke_FramebufferSize(window, event.i1, event.i2);
-                break;
-            case EVENT_TYPE_WINDOW_SIZE:
-                handleFramebufferSizeJava(window, event.i1, event.i2);
-                if(GLFW_invoke_WindowSize) GLFW_invoke_WindowSize(window, event.i1, event.i2);
-                break;
-        }
+    double x = cursorX, y = cursorY;
+    bool cursorMoved = (cLastX != x || cLastY != y) && GLFW_invoke_CursorPos;
+    if (cursorMoved) {
+        cLastX = x;
+        cLastY = y;
     }
-    atomic_store_explicit(&eventCounter, counter, memory_order_release);
+    os_unfair_lock_unlock(&queueLock);
+
+    size_t start = batchStart, end = batchEnd;
+    batchActive = false;
+    ++pumpDepth;
+    if (cursorMoved && isUseStackQueueCall) {
+        GLFW_invoke_CursorPos(window, x, y);
+    }
+    for (size_t i = start; i != end; i++) {
+        dispatchEvent(window, events[i % EVENT_QUEUE_SIZE]);
+    }
+    --pumpDepth;
+    batchStart = start;
+    batchEnd = end;
+    batchActive = true;
 }
 void pojavRewindEvents() {
-    atomic_store_explicit(&eventCounter, 0, memory_order_release);
+    batchActive = false;
+    if (pumpDepth > 0) return; // an outer poll is still reading its batch
+    os_unfair_lock_lock(&queueLock);
+    queueFreed = queueClaimed;
+    os_unfair_lock_unlock(&queueLock);
 }
 
 JNIEXPORT void JNICALL
 Java_org_lwjgl_glfw_GLFW_nglfwGetCursorPos(JNIEnv *env, jclass clazz, jlong window, jobject xpos,
                                           jobject ypos) {
-    *(double*)(*env)->GetDirectBufferAddress(env, xpos) = cursorX;
-    *(double*)(*env)->GetDirectBufferAddress(env, ypos) = cursorY;
+    double *px = (*env)->GetDirectBufferAddress(env, xpos);
+    double *py = (*env)->GetDirectBufferAddress(env, ypos);
+    os_unfair_lock_lock(&queueLock);
+    *px = cursorX;
+    *py = cursorY;
+    os_unfair_lock_unlock(&queueLock);
 }
 
 JNIEXPORT void JNICALL
 Java_org_lwjgl_glfw_GLFW_nglfwGetCursorPosA(JNIEnv *env, jclass clazz, jlong window,
                                             jdoubleArray xpos, jdoubleArray ypos) {
-    (*env)->SetDoubleArrayRegion(env, xpos, 0,1, &cursorX);
-    (*env)->SetDoubleArrayRegion(env, ypos, 0,1, &cursorY);
+    os_unfair_lock_lock(&queueLock);
+    double x = cursorX, y = cursorY;
+    os_unfair_lock_unlock(&queueLock);
+    (*env)->SetDoubleArrayRegion(env, xpos, 0,1, &x);
+    (*env)->SetDoubleArrayRegion(env, ypos, 0,1, &y);
 }
 
 JNIEXPORT void JNICALL
 Java_org_lwjgl_glfw_GLFW_glfwSetCursorPos(JNIEnv *env, jclass clazz, jlong window, jdouble xpos,
                                           jdouble ypos) {
+    os_unfair_lock_lock(&queueLock);
     cLastX = cursorX = xpos;
     cLastY = cursorY = ypos;
+    os_unfair_lock_unlock(&queueLock);
+}
+
+static void enqueueEvent(GLFWInputEvent event) {
+    os_unfair_lock_lock(&queueLock);
+    if (queueWritten - queueFreed < EVENT_QUEUE_SIZE) {
+        events[queueWritten++ % EVENT_QUEUE_SIZE] = event;
+    }
+    os_unfair_lock_unlock(&queueLock);
 }
 
 void sendData(short type, int i1, int i2, short i3, short i4) {
-    size_t counter = atomic_load_explicit(&eventCounter, memory_order_acquire);
-    if (counter < 7999) {
-        GLFWInputEvent *event = &events[counter++];
-        event->type = type;
-        event->i1 = i1;
-        event->i2 = i2;
-        event->i3 = i3;
-        event->i4 = i4;
-    }
-    atomic_store_explicit(&eventCounter, counter, memory_order_release);
+    enqueueEvent((GLFWInputEvent){.type = type, .i1 = i1, .i2 = i2, .i3 = i3, .i4 = i4});
 }
 
 void sendDataFloat(short type, float i1, float i2, short i3, short i4) {
-    size_t counter = atomic_load_explicit(&eventCounter, memory_order_acquire);
-    if (counter < 7999) {
-        GLFWInputEvent *event = &events[counter++];
-        event->type = type;
-        event->f1 = i1;
-        event->f2 = i2;
-        event->i3 = i3;
-        event->i4 = i4;
-    }
-    atomic_store_explicit(&eventCounter, counter, memory_order_release);
+    enqueueEvent((GLFWInputEvent){.type = type, .f1 = i1, .f2 = i2, .i3 = i3, .i4 = i4});
 }
 
 void closeGLFWWindow() {
@@ -468,6 +508,7 @@ JNIEXPORT void JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeSendCursorEnter(
 void CallbackBridge_nativeSendCursorPos(char event, CGFloat x, CGFloat y) {
     if (!GLFW_invoke_CursorPos || !isInputReady) return;
 
+    os_unfair_lock_lock(&queueLock);
     switch (event) {
         case ACTION_DOWN:
         case ACTION_UP:
@@ -492,9 +533,11 @@ void CallbackBridge_nativeSendCursorPos(char event, CGFloat x, CGFloat y) {
             cursorY += y;
             break;
     }
+    double newX = cursorX, newY = cursorY;
+    os_unfair_lock_unlock(&queueLock);
 
     if (!isUseStackQueueCall) {
-        GLFW_invoke_CursorPos((void*) showingWindow, (double) cursorX, (double) cursorY);
+        GLFW_invoke_CursorPos((void*) showingWindow, newX, newY);
     }
 }
 

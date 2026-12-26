@@ -5,7 +5,6 @@
 #ifndef POJAVLAUNCHER_ENVIRON_H
 #define POJAVLAUNCHER_ENVIRON_H
 
-#include <stdatomic.h>
 #include "jni.h"
 
 typedef struct {
@@ -39,7 +38,6 @@ jmethodID method_SystemClipboardDataReceived;
 //struct pojav_environ_s {
     //render_window_t* mainWindowBundle;
     //BOOL force_vsync;
-    atomic_size_t eventCounter;
     GLFWInputEvent events[8000];
     double cursorX, cursorY, cLastX, cLastY;
     //jmethodID method_accessAndroidClipboard;
