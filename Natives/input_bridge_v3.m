@@ -129,7 +129,12 @@ void CTCClipboard_nQuerySystemClipboard(JNIEnv *env, jclass clazz) {
 
 void CTCClipboard_nPutClipboardData(JNIEnv* env, jclass clazz, jstring clipboardData, jstring clipboardDataMime) {
     // TODO: handle non-text data(?)
-    UIKit_accessClipboard(env, CLIPBOARD_COPY, clipboardData);
+    if (!clipboardData) return;
+    const jchar *chars = (*env)->GetStringChars(env, clipboardData, NULL);
+    if (!chars) return;
+    NSString *text = [NSString stringWithCharacters:chars length:(*env)->GetStringLength(env, clipboardData)];
+    (*env)->ReleaseStringChars(env, clipboardData, chars);
+    UIPasteboard.generalPasteboard.string = text;
 }
 
 void CTCDesktopPeer_openGlobal(JNIEnv *env, jclass clazz, jstring path) {
@@ -446,7 +451,7 @@ int callback_SurfaceViewController_touchHotbar(CGFloat x, CGFloat y) {
     return hotbarKeys[(int) MathUtils_map(x, barX, barX + barWidth, 0, 9)];
 }
 
-JNIEXPORT jstring JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeClipboard(JNIEnv* env, jclass clazz, jint action, jstring copySrc) {
+JNIEXPORT jstring JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeClipboard(JNIEnv* env, jclass clazz, jint action, jbyteArray copySrc) {
     NSDebugLog(@"Debug: Clipboard access is going on\n");
     return UIKit_accessClipboard(env, action, copySrc);
 }
