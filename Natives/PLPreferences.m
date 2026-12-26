@@ -56,7 +56,8 @@
                 }.mutableCopy,
                 @"8": @"internal",
                 @"17": @"internal",
-                @"21": @"internal"
+                @"21": @"internal",
+                @"25": @"internal"
             }.mutableCopy,
             @"java_args": @"",
             @"env_variables": @"",
@@ -180,6 +181,16 @@
             pref[section][key] = value;
         }
     }
+
+    // Runtimes that were added to the app after these preferences were saved
+    NSMutableDictionary *javaHomes = [(NSDictionary *)pref[@"java"][@"java_homes"] mutableCopy];
+    NSDictionary *defaultHomes = defaults[@"java"][@"java_homes"];
+    for (NSString *version in defaultHomes) {
+        if (!javaHomes[version]) {
+            javaHomes[version] = defaultHomes[version];
+        }
+    }
+    pref[@"java"][@"java_homes"] = javaHomes;
     return pref;
 }
 
