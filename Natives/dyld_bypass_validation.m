@@ -72,16 +72,20 @@ bool redirectFunctionMirrored(char *name, void *patchAddr, void *target) {
         JIT26PrepareRegionForPatching(patchAddr, sizeof(patch));
     }
     // mirror `addr` (rx, JIT applied) to `mirrored` (rw)
-    vm_address_t mirrored = 0;
+    // the patch can straddle two pages, so map every page it touches
+    vm_address_t pageStart = (vm_address_t)patchAddr & ~(vm_address_t)PAGE_MASK;
+    vm_size_t offset = (vm_address_t)patchAddr - pageStart;
+    vm_size_t mappedSize = (offset + sizeof(patch) + PAGE_MASK) & ~(vm_size_t)PAGE_MASK;
+    vm_address_t mirrorBase = 0;
     vm_prot_t cur_prot, max_prot;
-    kern_return_t ret = vm_remap(mach_task_self(), &mirrored, sizeof(patch), 0, VM_FLAGS_ANYWHERE, mach_task_self(), (vm_address_t)patchAddr, false, &cur_prot, &max_prot, VM_INHERIT_SHARE);
+    kern_return_t ret = vm_remap(mach_task_self(), &mirrorBase, mappedSize, 0, VM_FLAGS_ANYWHERE, mach_task_self(), pageStart, false, &cur_prot, &max_prot, VM_INHERIT_SHARE);
     if (ret != KERN_SUCCESS) {
         NSDebugLog(@"[DyldLVBypass] vm_remap() fails at line %d", __LINE__);
         return FALSE;
     }
     
-    mirrored += (vm_address_t)patchAddr & PAGE_MASK;
-    vm_protect(mach_task_self(), mirrored, sizeof(patch), NO,
+    vm_address_t mirrored = mirrorBase + offset;
+    vm_protect(mach_task_self(), mirrorBase, mappedSize, NO,
                VM_PROT_READ | VM_PROT_WRITE);
     builtin_memcpy((char *)mirrored, patch, sizeof(patch));
     *(void **)((char*)mirrored + 16) = target;
@@ -89,7 +93,7 @@ bool redirectFunctionMirrored(char *name, void *patchAddr, void *target) {
     
     NSDebugLog(@"[DyldLVBypass] hook %s succeed!", name);
     
-    vm_deallocate(mach_task_self(), mirrored, sizeof(patch));
+    vm_deallocate(mach_task_self(), mirrorBase, mappedSize);
     return TRUE;
 }
 // redirectFunction for iOS 26+ (non-TXM)

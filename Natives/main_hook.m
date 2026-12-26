@@ -168,10 +168,14 @@ kern_return_t catch_mach_exception_raise_state_identity(mach_port_t exception_po
 }
 
 int hooked_open(const char *path, int oflag, ...) {
-    va_list args;
-    va_start(args, oflag);
-    mode_t mode = va_arg(args, int);
-    va_end(args);
+    // The mode is only passed when a file can be created
+    mode_t mode = 0;
+    if (oflag & O_CREAT) {
+        va_list args;
+        va_start(args, oflag);
+        mode = va_arg(args, int);
+        va_end(args);
+    }
     if (path && !strcmp(path, "/etc/resolv.conf")) {
         return orig_open([NSString stringWithFormat:@"%s/resolv.conf", getenv("AME_HOME")].UTF8String, oflag, mode);
     }

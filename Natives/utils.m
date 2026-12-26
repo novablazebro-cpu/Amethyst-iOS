@@ -2,6 +2,8 @@
 
 #include "jni.h"
 #include <dlfcn.h>
+#include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -14,13 +16,12 @@ void* SecTaskCreateFromSelf(CFAllocatorRef allocator);
 
 BOOL getEntitlementValue(NSString *key) {
     void *secTask = SecTaskCreateFromSelf(NULL);
-    CFTypeRef value = SecTaskCopyValueForEntitlement(SecTaskCreateFromSelf(NULL), key, nil);
+    id value = CFBridgingRelease(SecTaskCopyValueForEntitlement(secTask, key, nil));
     CFRelease(secTask);
     if (value == nil) {
         return NO;
     }
-    CFRelease(value);
-    return ![(__bridge id)value isKindOfClass:NSNumber.class] || [(__bridge id)value boolValue];
+    return ![value isKindOfClass:NSNumber.class] || [value boolValue];
 }
 
 BOOL isJITEnabled(BOOL checkCSFlags) {
@@ -190,7 +191,8 @@ void JIT26PrepareRegionForPatching(void *addr, size_t size) {
 }
 void JIT26SendJITScript(NSString* script) {
     NSCAssert(script, @"Script must not be nil");
-    BreakSendJITScript((char*)script.UTF8String, script.length);
+    const char *utf8 = script.UTF8String;
+    BreakSendJITScript((char*)utf8, strlen(utf8));
 }
 
 BOOL JIT26IsLikelyDebuggerKeepAttached(void) {
@@ -228,7 +230,7 @@ BOOL DeviceHasTXMReal(void) {
     }
     // deterministically detect TXM for 17.0-26.5?
     struct dirent *dir;
-    char txmPath[PATH_MAX];
+    char txmPath[PATH_MAX] = "";
     while ((dir = readdir(d)) != NULL) {
         if(strlen(dir->d_name) == 96) {
             snprintf(txmPath, sizeof(txmPath), "/private/preboot/%s/usr/standalone/firmware/FUD/Ap,TrustedExecutionMonitor.img4", dir->d_name);
@@ -243,35 +245,45 @@ __exported BOOL DeviceHasTXM(void) {
     return DeviceHasJITFlags(JIT_FLAG_HAS_TXM);
 }
 
+static JITFlags computeJITFlags(JITFlags flags, BOOL log) {
+    const char *s = getenv("JIT_FLAGS");
+    if (s) {
+        if (s[0] == '0' && tolower(s[1]) == 'b') {
+            flags = strtoul(s + 2, NULL, 2);
+        } else {
+            flags = strtoul(s, NULL, 0);
+        }
+        NSLog(@"[JIT] Using overridden JIT flags: 0x%X", flags);
+        return flags;
+    }
+
+    if (@available(iOS 26.0, *)) {
+        flags |= JIT_FLAG_IS_IOS_26;
+        if (!DeviceCanCreateRXMap()) {
+            flags |= JIT_FLAG_FORCE_MIRRORED;
+        }
+    }
+    if (DeviceHasTXMReal()) {
+        flags |= JIT_FLAG_HAS_TXM;
+    }
+
+    if (log) NSLog(@"[JIT] Using computed JIT flags: 0x%X", flags);
+    return flags;
+}
 JITFlags DeviceGetJITFlags(BOOL refresh) {
     static JITFlags cachedFlags = 0;
-    static dispatch_once_t onceToken;
-    if (refresh) onceToken = 0;
-    dispatch_once(&onceToken, ^{
-        const char *s = getenv("JIT_FLAGS");
-        if (s) {
-            if (s[0] == '0' && tolower(s[1]) == 'b') {
-                cachedFlags = strtoul(s + 2, NULL, 2);
-            } else {
-                cachedFlags = strtoul(s, NULL, 0);
-            }
-            NSLog(@"[JIT] Using overridden JIT flags: 0x%X", cachedFlags);
-            return;
-        }
-        
-        if (@available(iOS 26.0, *)) {
-            cachedFlags |= JIT_FLAG_IS_IOS_26;
-            if (!DeviceCanCreateRXMap()) {
-                cachedFlags |= JIT_FLAG_FORCE_MIRRORED;
-            }
-        }
-        if (DeviceHasTXMReal()) {
-            cachedFlags |= JIT_FLAG_HAS_TXM;
-        }
-        
-        if (refresh) NSLog(@"[JIT] Using computed JIT flags: 0x%X", cachedFlags);
-    });
-    return cachedFlags;
+    static atomic_bool computed = false;
+    static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+    // dyld hooks ask for this too, so take no lock once it is known
+    if (!refresh && atomic_load(&computed)) return cachedFlags;
+    pthread_mutex_lock(&mutex);
+    if (refresh || !atomic_load(&computed)) {
+        cachedFlags = computeJITFlags(cachedFlags, refresh);
+        atomic_store(&computed, true);
+    }
+    JITFlags result = cachedFlags;
+    pthread_mutex_unlock(&mutex);
+    return result;
 }
 BOOL DeviceHasJITFlags(JITFlags flags) {
     return (DeviceGetJITFlags(NO) & flags) == flags;
