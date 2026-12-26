@@ -220,7 +220,7 @@ static GameSurfaceView* pojavWindow;
         mouse.mouseInput.rightButton.pressedChangedHandler = nil;
         [mouse.mouseInput.auxiliaryButtons makeObjectsPerformSelector:@selector(setPressedChangedHandler:) withObject:nil];
         [self setNeedsUpdateOfPrefersPointerLocked];
-        if (getPrefBool(@"controll.hardware_hide")) {
+        if (getPrefBool(@"control.hardware_hide")) {
             self.ctrlView.hidden = NO;
         }
     }];
@@ -301,7 +301,7 @@ static GameSurfaceView* pojavWindow;
         return;
     }
     // More 1024MB is necessary for other memory regions (native, Java GC, etc.)
-    int limit = getPrefInt(@"java.allocated_memory") + 1024;
+    int limit = getAllocatedMemoryMB() + 1024;
     if (memorystatus_control(MEMORYSTATUS_CMD_SET_JETSAM_TASK_LIMIT, getpid(), limit, NULL, 0) == -1) {
         NSLog(@"Failed to set Jetsam task limit: error: %s", strerror(errno));
     } else {
@@ -409,6 +409,12 @@ static GameSurfaceView* pojavWindow;
 }
 
 - (void)updateGrabState {
+    static jboolean lastGrabbing = JNI_FALSE;
+    if (lastGrabbing != isGrabbing) {
+        lastGrabbing = isGrabbing;
+        [ControllerInput grabStateChanged];
+    }
+
     // Update cursor position
     if (isGrabbing == JNI_TRUE) {
         CGFloat screenScale = self.surfaceView.layer.contentsScale;
@@ -703,11 +709,11 @@ static GameSurfaceView* pojavWindow;
     if (sender.state == UIGestureRecognizerStateRecognized) {
         if (currentHotbarSlot == -1) {
             if (!self.enableMouseGestures) return;
-            CallbackBridge_nativeSendMouseButton(isGrabbing == JNI_TRUE ?
-                GLFW_MOUSE_BUTTON_RIGHT : GLFW_MOUSE_BUTTON_LEFT, 1, 0);
+            // The click itself can open or close a menu, so remember which button to release
+            int button = isGrabbing == JNI_TRUE ? GLFW_MOUSE_BUTTON_RIGHT : GLFW_MOUSE_BUTTON_LEFT;
+            CallbackBridge_nativeSendMouseButton(button, 1, 0);
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 33 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
-                CallbackBridge_nativeSendMouseButton(isGrabbing == JNI_TRUE ?
-                    GLFW_MOUSE_BUTTON_RIGHT : GLFW_MOUSE_BUTTON_LEFT, 0, 0);
+                CallbackBridge_nativeSendMouseButton(button, 0, 0);
             });
         } else {
             CallbackBridge_nativeSendKey(currentHotbarSlot, 0, 1, 0);
@@ -766,7 +772,10 @@ static GameSurfaceView* pojavWindow;
         }
     }
     
-    if (!self.slideableHotbar) {
+    // What the press started, so the same thing gets released wherever the finger ends up
+    static enum { HOLD_NONE, HOLD_MOUSE, HOLD_DROP_KEY } held = HOLD_NONE;
+
+    if (!self.slideableHotbar && sender.state == UIGestureRecognizerStateBegan) {
         CGPoint location = [sender locationInView:self.rootView];
         CGFloat screenScale = UIScreen.mainScreen.scale;
         currentHotbarSlot = self.enableHotbarGestures ?
@@ -776,9 +785,12 @@ static GameSurfaceView* pojavWindow;
         self.shouldTriggerClick = NO;
         if (currentHotbarSlot == -1) {
 
-            if (self.enableMouseGestures)
+            if (self.enableMouseGestures) {
+                held = HOLD_MOUSE;
                 CallbackBridge_nativeSendMouseButton(GLFW_MOUSE_BUTTON_LEFT, 1, 0);
+            }
         } else {
+            held = HOLD_DROP_KEY;
             CallbackBridge_nativeSendKey(GLFW_KEY_Q, 0, 1, 0);
         }
     } else if (sender.state == UIGestureRecognizerStateChanged) {
@@ -787,12 +799,12 @@ static GameSurfaceView* pojavWindow;
         || sender.state == UIGestureRecognizerStateFailed
             || sender.state == UIGestureRecognizerStateEnded)
     {
-        if (currentHotbarSlot == -1) {
-            if (self.enableMouseGestures)
-                CallbackBridge_nativeSendMouseButton(GLFW_MOUSE_BUTTON_LEFT, 0, 0);
-        } else {
+        if (held == HOLD_MOUSE) {
+            CallbackBridge_nativeSendMouseButton(GLFW_MOUSE_BUTTON_LEFT, 0, 0);
+        } else if (held == HOLD_DROP_KEY) {
             CallbackBridge_nativeSendKey(GLFW_KEY_Q, 0, 0, 0);
         }
+        held = HOLD_NONE;
     }
 }
 

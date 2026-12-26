@@ -32,6 +32,14 @@ BOOL validateVirtualMemorySpace(size_t size) {
     return YES;
 }
 
+int getAllocatedMemoryMB() {
+    if (!getPrefBool(@"java.auto_ram")) {
+        return (int)getPrefInt(@"java.allocated_memory");
+    }
+    CGFloat autoRatio = getEntitlementValue(@"com.apple.private.memorystatus") ? 0.4 : 0.25;
+    return roundf((NSProcessInfo.processInfo.physicalMemory >> 20) * autoRatio);
+}
+
 void init_loadDefaultEnv() {
     /* Define default env */
 
@@ -208,13 +216,7 @@ int launchJVM(NSString *username, id launchTarget, int width, int height, int mi
     setenv("JAVA_HOME", javaHome.UTF8String, 1);
     NSLog(@"[JavaLauncher] JAVA_HOME has been set to %@", javaHome);
 
-    int allocmem;
-    if (getPrefBool(@"java.auto_ram")) {
-        CGFloat autoRatio = getEntitlementValue(@"com.apple.private.memorystatus") ? 0.4 : 0.25;
-        allocmem = roundf((NSProcessInfo.processInfo.physicalMemory >> 20) * autoRatio);
-    } else {
-        allocmem = getPrefInt(@"java.allocated_memory");
-    }
+    int allocmem = getAllocatedMemoryMB();
     NSLog(@"[JavaLauncher] Max RAM allocation is set to %d MB", allocmem);
     if (!validateVirtualMemorySpace(allocmem)) {
         UIKit_returnToSplitView();

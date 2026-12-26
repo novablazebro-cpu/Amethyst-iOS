@@ -5,17 +5,7 @@
 #import "../utils.h"
 #include "../glfw_keycodes.h"
 
-// Left thumbstick directions
-#define DIRECTION_EAST 0
-#define DIRECTION_NORTH_EAST 1
 #define DIRECTION_NORTH 2
-#define DIRECTION_NORTH_WEST 3
-//#define DIRECTION_WEST 4
-#define DIRECTION_SOUTH_WEST 5
-//#define DIRECTION_SOUTH 6
-#define DIRECTION_SOUTH_EAST 7
-
-extern BOOL leftShiftHeld;
 
 extern CGFloat lastXValue; // lastHorizontalValue
 extern CGFloat lastYValue; // lastVerticalValue
@@ -111,6 +101,15 @@ NSMutableDictionary* createButton(NSString* name, int* keycodes, NSString* dynam
     }
 }
 
+// iOS takes the touch away, for example when Notification Center opens
+- (void)touchesCancelled:(NSSet *)touches withEvent:(UIEvent *)event {
+    if (isControlModifiable) return;
+
+    lastXValue = lastYValue = 0;
+    self.thumb.center = self.mCenter;
+    [self callbackMoveX:0 Y:0];
+}
+
 - (void)callbackMoveX:(CGFloat)xValue Y:(CGFloat)yValue {
 #ifdef DEBUG_JOYSTICK
     static UILabel *debugLabel;
@@ -130,53 +129,12 @@ NSMutableDictionary* createButton(NSString* name, int* keycodes, NSString* dynam
         return;
     }
 
-    static char lastDirection = -2;
-    char direction = -1;
-    if (xValue != 0 && yValue != 0) {
-        CGFloat degree = atan2f(yValue, xValue) * (180.0 / M_PI);
-        if (degree < 0) {
-            degree += 360;
-        }
-        direction = (int)((degree+22.5)/45.0) % 8;
+    int direction = [ControllerInput walkWithX:xValue y:yValue];
 #ifdef DEBUG_JOYSTICK
-        debugLabel.text = [NSString stringWithFormat:@"x=%f\ny=%f\natan=%f\ndeg=%f\ndirection=%d, last=%d\npressW=%d A=%d S=%d D=%d", atan2f(yValue, xValue), xValue, yValue, degree, direction, lastDirection,
-            direction >= DIRECTION_NORTH_EAST &&
-            direction <= DIRECTION_NORTH_WEST,
-            direction >= DIRECTION_NORTH_WEST &&
-            direction <= DIRECTION_SOUTH_WEST,
-            direction >= DIRECTION_SOUTH_WEST &&
-            direction <= DIRECTION_SOUTH_EAST,
-            direction == DIRECTION_SOUTH_EAST ||
-            direction == DIRECTION_EAST ||
-            direction == DIRECTION_NORTH_EAST];
+    debugLabel.text = [NSString stringWithFormat:@"x=%f\ny=%f\ndirection=%d", xValue, yValue, direction];
 #endif
-    }
-    if (lastDirection == direction) {
-        return;
-    }
-
-    // Update WASD states
-    int mod = leftShiftHeld ? GLFW_MOD_SHIFT : 0;
-    CallbackBridge_nativeSendKey(GLFW_KEY_W, 0,
-        direction >= DIRECTION_NORTH_EAST &&
-        direction <= DIRECTION_NORTH_WEST,
-        mod);
-    CallbackBridge_nativeSendKey(GLFW_KEY_A, 0,
-        direction >= DIRECTION_NORTH_WEST &&
-        direction <= DIRECTION_SOUTH_WEST,
-        mod);
-    CallbackBridge_nativeSendKey(GLFW_KEY_S, 0,
-        direction >= DIRECTION_SOUTH_WEST &&
-        direction <= DIRECTION_SOUTH_EAST,
-        mod);
-    CallbackBridge_nativeSendKey(GLFW_KEY_D, 0,
-        direction == DIRECTION_SOUTH_EAST ||
-        direction == DIRECTION_EAST ||
-        direction == DIRECTION_NORTH_EAST,
-        mod);
 
     self.fwdLockView.hidden = direction != DIRECTION_NORTH;
-    lastDirection = direction;
 }
 
 - (void)setFrame:(CGRect)frame {

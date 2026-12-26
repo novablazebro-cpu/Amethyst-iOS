@@ -40,7 +40,7 @@ BOOL leftShiftHeld;
 }
 
 + (void)sendKeyEvent:(int)controllerKeycode pressed:(BOOL)pressed {
-    int keycode;
+    int keycode = GLFW_KEY_UNKNOWN; // stays like this if the button is not in the layout
     __block NSMutableDictionary *mapping;
     if (isGrabbing) {
         mapping = gameMap;
@@ -148,35 +148,7 @@ BOOL leftShiftHeld;
             return;
         }
 
-        static char lastLThumbDirection = -2;
-        char direction = -1;
-        if (xValue != 0 && yValue != 0) {
-            CGFloat degree = atan2f(yValue, xValue) * (180.0 / M_PI);
-            if (degree < 0) {
-                degree += 360;
-            }
-            direction = (int)((degree+22.5)/45.0) % 8;
-        }
-        if (lastLThumbDirection == direction) {
-            return;
-        }
-
-        // Update WASD states
-        CallbackBridge_nativeSendKey(GLFW_KEY_W, 0,
-            direction >= DIRECTION_NORTH_EAST &&
-            direction <= DIRECTION_NORTH_WEST, 0);
-        CallbackBridge_nativeSendKey(GLFW_KEY_A, 0,
-            direction >= DIRECTION_NORTH_WEST &&
-            direction <= DIRECTION_SOUTH_WEST, 0);
-        CallbackBridge_nativeSendKey(GLFW_KEY_S, 0,
-            direction >= DIRECTION_SOUTH_WEST &&
-            direction <= DIRECTION_SOUTH_EAST, 0);
-        CallbackBridge_nativeSendKey(GLFW_KEY_D, 0,
-            direction == DIRECTION_SOUTH_EAST ||
-            direction == DIRECTION_EAST ||
-            direction == DIRECTION_NORTH_EAST, 0);
-
-        lastLThumbDirection = direction;
+        [self walkWithX:xValue y:yValue];
     };
     gamepad.rightThumbstick.valueChangedHandler = ^(GCControllerDirectionPad * _Nonnull dpad, float xValue, float yValue) {
         if (isGrabbing) {
@@ -190,6 +162,59 @@ BOOL leftShiftHeld;
     gamepad.rightThumbstickButton.pressedChangedHandler = ^(GCControllerButtonInput * _Nonnull button, float value, BOOL pressed) {
         [self sendKeyEvent:GLFW_GAMEPAD_BUTTON_RIGHT_THUMB pressed:pressed];
     };
+}
+
+static char lastWalkDirection = -1;
+
++ (void)sendWalkDirection:(char)direction {
+    if (lastWalkDirection == direction) {
+        return;
+    }
+    lastWalkDirection = direction;
+
+    // Update WASD states
+    int mod = leftShiftHeld ? GLFW_MOD_SHIFT : 0;
+    CallbackBridge_nativeSendKey(GLFW_KEY_W, 0,
+        direction >= DIRECTION_NORTH_EAST &&
+        direction <= DIRECTION_NORTH_WEST, mod);
+    CallbackBridge_nativeSendKey(GLFW_KEY_A, 0,
+        direction >= DIRECTION_NORTH_WEST &&
+        direction <= DIRECTION_SOUTH_WEST, mod);
+    CallbackBridge_nativeSendKey(GLFW_KEY_S, 0,
+        direction >= DIRECTION_SOUTH_WEST &&
+        direction <= DIRECTION_SOUTH_EAST, mod);
+    CallbackBridge_nativeSendKey(GLFW_KEY_D, 0,
+        direction == DIRECTION_SOUTH_EAST ||
+        direction == DIRECTION_EAST ||
+        direction == DIRECTION_NORTH_EAST, mod);
+}
+
++ (int)walkWithX:(CGFloat)x y:(CGFloat)y {
+    int direction = -1;
+    if (x != 0 || y != 0) {
+        CGFloat degree = atan2(y, x) * (180.0 / M_PI);
+        if (degree < 0) {
+            degree += 360;
+        }
+        direction = (int)((degree+22.5)/45.0) % 8;
+    }
+    [self sendWalkDirection:direction];
+    return direction;
+}
+
+/**
+ * Opening or closing a menu swaps what the sticks do. Let go of the walking keys
+ * and carry on from where the sticks are now, or the last value would stay stuck.
+ */
++ (void)grabStateChanged {
+    [self sendWalkDirection:-1];
+    GCExtendedGamepad *gamepad = GCController.current.extendedGamepad;
+    GCControllerDirectionPad *pointerStick = isGrabbing ? gamepad.rightThumbstick : gamepad.leftThumbstick;
+    lastXValue = pointerStick.xAxis.value;
+    lastYValue = pointerStick.yAxis.value;
+    if (isGrabbing && gamepad) {
+        [self walkWithX:gamepad.leftThumbstick.xAxis.value y:gamepad.leftThumbstick.yAxis.value];
+    }
 }
 
 /**
